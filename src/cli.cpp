@@ -1,5 +1,7 @@
 ﻿// The lites command and Lites Studio.
 #include "compiler.h"
+#include "userlibs.h"
+#include <chrono>
 #include "stubs.h"
 #include <cstdio>
 #include <cstdlib>
@@ -68,7 +70,12 @@ static fs::path build(Options o) {
     u32((uint32_t)p.files.size()); for (auto& s : p.files) str(s);
     u32((uint32_t)p.plugins.size());
     for (auto& pl : p.plugins) {
-        str(pl.lib); u32((uint32_t)pl.funcs.size());
+        fs::path lib = pl.lib;
+        string rel = "plugins/" + lib.parent_path().filename().string() + "_" + lib.filename().string();
+        fs::create_directories(out.parent_path() / "plugins");
+        fs::remove(out.parent_path() / rel);
+        fs::copy_file(lib, out.parent_path() / rel);
+        str(rel); u32((uint32_t)pl.funcs.size());
         for (auto& fn : pl.funcs) str(fn.symbol);
     }
     u32(gui);
@@ -109,6 +116,8 @@ static int runProgram(const fs::path& exe, const fs::path& cwd) {
 #endif
 }
 
+#include "packages.h"
+
 // Run by compiling to memory and executing directly (interpreter/JIT mode).
 static int runInMemory(Options o) {
     if (o.source.empty()) o.source = defaultSource();
@@ -118,12 +127,9 @@ static int runInMemory(Options o) {
     // We execute the compiled machine code in this process by launching a temp hidden stub?
     // Simpler/safer: build to a temp exe and run it (same as before) OR use in-proc execution.
     // For portability and to keep runtime behavior identical, use a temp compiled exe.
-    fs::path tmp = fs::temp_directory_path() / ("lites_run_" + std::to_string((unsigned long long)fs::hash_value(src.string())) + (o.windows ? ".exe" : ""));
-    Options bo = o; bo.output = tmp.string(); bo.gui = (o.gui < 0 ? 0 : o.gui);
-    fs::path out = build(bo);
-    int code = runProgram(out, src.parent_path());
-    std::error_code ec; fs::remove(out, ec);
-    return code;
+    TempDir tmp;                                            // removed again afterwards
+    Options bo = o; bo.output = (tmp.path / (o.windows ? "app.exe" : "app")).string(); bo.gui = (o.gui < 0 ? 0 : o.gui);
+    return runProgram(build(bo), src.parent_path());
 }
 
 static void newProject(const string& name) {
@@ -190,6 +196,12 @@ static void help() {
          "  lites test                run every tests/*.li\n"
          "  lites clean               delete the project's build folder\n"
          "  lites studio [file.li]    open the Lites Studio app (Windows)\n"
+         "  lites install NAME...     install libraries (folder, file.li, owner/repo, URL, name)\n"
+         "  lites install -r FILE     install everything listed in FILE\n"
+         "  lites uninstall NAME      remove a library\n"
+         "  lites list | freeze       installed libraries\n"
+         "  lites show NAME           details of a library\n"
+         "  lites newlib NAME         start a new library\n"
          "  lites install             add the lites command to your PATH\n"
          "  lites uninstall           remove it again\n"
          "  lites version | help");
@@ -208,8 +220,9 @@ int main(int argc, char** argv) {
         const string cmd = a[0];
         if (cmd == "version" || cmd == "--version") { printf("lites %s\n", VERSION); return 0; }
         if (cmd == "new") { if (a.size() != 2) throw std::runtime_error("usage: lites new NAME"); newProject(a[1]); return 0; }
-        if (cmd == "install") return install();
-        if (cmd == "uninstall") return uninstall();
+        if (cmd == "install" && a.size() == 1) return install();      // no names: add lites to PATH
+        if (cmd == "uninstall" && a.size() == 1) return uninstall();
+        if (cmd == "install" || cmd == "uninstall" || cmd == "list" || cmd == "show" || cmd == "freeze" || cmd == "newlib") return packageCommand(a);
         if (cmd == "test") return runTests();
         if (cmd == "clean") {
             if (!fs::exists("project.li")) throw std::runtime_error("error: run lites clean inside a project (no project.li here)");

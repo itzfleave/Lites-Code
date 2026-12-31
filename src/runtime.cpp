@@ -671,6 +671,10 @@ int main() {
     // Build full call table: builtins + plugin functions (resolved at startup).
     std::vector<Fn> full(table, table + (sizeof table / sizeof table[0]));
     for (auto& pl : plugs) {
+{   // shipped beside the program
+            std::string self = selfPath();
+            pl.lib = self.substr(0, self.find_last_of("/\\") + 1) + pl.lib;
+        }
 #ifdef _WIN32
         HMODULE lib = LoadLibraryA(pl.lib.c_str());
         if (!lib) fail("cannot load plugin library \"%s\"", pl.lib.c_str());

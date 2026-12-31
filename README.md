@@ -53,6 +53,23 @@ show.txt ("Hello from Lites");
 
 ---
 
+## Libraries (like pip)
+
+```bat
+lites install ./mylib              a folder or a single .li file
+lites install owner/repo           from GitHub (add @tag for a version)
+lites install owner/repo/folder    one library folder inside a repository
+lites install name                 from the index, packages.txt
+lites install -r requirements.txt
+lites list    | lites freeze | lites show mylib | lites uninstall mylib
+lites newlib mylib                 start your own library
+```
+
+Then `use mylib;` in a program. A library is a folder with `lib.li` and `lites.pkg`
+(name, version, description, requires). Native DLLs go in the same folder and are
+declared with `plugin` inside `lib.li`; `lites build` copies them to `build\plugins`.
+Libraries can contain native code, so install only ones you trust.
+
 ## Folders in this repository
 
 | Folder | What's in it |
@@ -64,69 +81,6 @@ show.txt ("Hello from Lites");
 | `third_party/` | Bundled stb image headers (needed to rebuild) |
 
 `build.sh` rebuilds the compiler and runtime stubs (Linux / MinGW-w64).
-
----
-
-## Making libraries for Lites
-
-Libraries live in **`libs\` next to `lites.exe`** (e.g.
-`C:\Users\<you>\Documents\Lites\libs`).
-
-### Option A — `.li` module library (easiest)
-
-Put `fn.*` definitions in `libs\mylib.li` (or `libs\my\tools.li`) and import by name:
-
-```li
-use mylib;
-show.txt (fn.my_func (2, 3));
-```
-
-### Option B — native C++ library (`.dll` on Windows, `.so` on Linux)
-
-For speed, OS access, or new built-in-style functions. Write a shared library
-exporting C functions with this signature:
-
-```cpp
-#include <cstdint>
-#include <cstring>
-
-static double asNum(uint64_t v) { double d; std::memcpy(&d, &v, 8); return d; }
-static uint64_t fromNum(double d) { uint64_t v; std::memcpy(&v, &d, 8); return v; }
-
-extern "C" __declspec(dllexport) uint64_t lites_add(const uint64_t* args) {
-    return fromNum(asNum(args[0]) + asNum(args[1]));
-}
-```
-
-Build it into `libs\mathx.dll`, then declare and call it:
-
-```li
-plugin "mathx.dll" {
-    fn.number mathx.add(var.number.a, var.number.b) = "lites_add";
-}
-
-show.txt (mathx.add (2, 3));
-```
-
-Every value is an 8-byte `uint64_t`:
-
-| Lites type | Encoding |
-|---|---|
-| `number`, `bool` | IEEE-754 `double` bits (`true` = 1.0, `false` = 0.0) |
-| `text` | pointer to a C++ `std::string` (read-only argument) |
-| `color` | packed RGBA `r \| g<<8 \| b<<16 \| a<<24` |
-| `image` | image handle id |
-
-Prefer returning numbers/bools/colors/images: `text` values are pointers into
-the runtime's own interned `std::string` pool.
-
-**Full guide:** `docs/LIBRARIES.md` — including a **"What the language expects
-(read the source)"** section with exact files and line numbers that define the
-ABI, calling convention, and type system.
-
-**Language reference & builtin list:** `docs/LANGUAGE.md`
-**Source map:** `docs/SOURCE_LAYOUT.md`
-**C++ helper header:** `include/lites_plugin.h`
 
 ---
 

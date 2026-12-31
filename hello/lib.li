@@ -1,0 +1,3 @@
+fn.hello_world () {
+    show.txt ("Hello from a Lites library");
+}

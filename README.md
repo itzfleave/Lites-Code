@@ -44,7 +44,6 @@ show.txt ("Hello from Lites");
 | `--window` / `--console` | Windows app without / with a console (automatic by default) |
 | `--target windows` or `linux` | build for the other system from either one |
 | `lites check [file.li]` | report errors only |
-| `lites test` | run every `tests\*.li` |
 | `lites clean` | delete `build\` in a project |
 | `lites studio [file.li]` | editor with Check, Run (F5), and Build app buttons |
 | `lites install` / `uninstall` | add or remove the command |
@@ -62,7 +61,6 @@ show.txt ("Hello from Lites");
 | `include/` | `lites_plugin.h` — public C++ helpers for native library authors |
 | `libs/` | **Library folder** (next to `lites.exe`); put your libraries here |
 | `docs/` | `LANGUAGE.md`, `LIBRARIES.md`, `SOURCE_LAYOUT.md` |
-| `tests/` | Language/runtime tests (`lites test`) |
 | `third_party/` | Bundled stb image headers (needed to rebuild) |
 
 `build.sh` rebuilds the compiler and runtime stubs (Linux / MinGW-w64).
@@ -153,4 +151,4 @@ On Linux: `./build.sh` (needs g++, mingw-w64, python3, libX11 headers).
 On Windows: compile `src/runtime.cpp` for the stub, generate `out/stubs.h`,
 then compile `src/compiler.cpp` + `src/cli.cpp` with `out/stubs.h`.
 
-Tested on Windows (MSYS2 MinGW-w64, `lites test` passes) and Linux.
+Tested on Windows (MSYS2 MinGW-w64) and Linux.

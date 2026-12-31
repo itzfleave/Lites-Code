@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p out
-FLAGS="-std=c++17 -O2 -Wall -Isrc -Ithird_party"
+FLAGS="-std=c++17 -O3 -flto -DNDEBUG -Wall -Isrc -Ithird_party"
 MINGW=x86_64-w64-mingw32
 $MINGW-windres src/app.rc out/app.o
 g++ $FLAGS src/runtime.cpp -o out/stub_linux -static-libstdc++ -static-libgcc -ldl -lX11 -Wl,--as-needed -s

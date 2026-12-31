@@ -422,16 +422,46 @@ struct Checker {
             if (e.field >= 0) { if (v->type != 'p') err(e.file, e.line, "var." + e.s + " is not a color, so it has no channels"); return e.type = 'n'; }
             return e.type = v->type;
         }
-        if (e.k == "neg") { want(*e.kids[0], 'n', "'-'"); return e.type = 'n'; }
-        if (e.k == "not") { want(*e.kids[0], 'b', "'not'"); return e.type = 'b'; }
+        if (e.k == "neg") {
+            want(*e.kids[0], 'n', "'-'");
+            if (e.kids[0]->k == "num") { e.k = "num"; e.num = -e.kids[0]->num; e.kids.clear(); }
+            return e.type = 'n';
+        }
+        if (e.k == "not") {
+            want(*e.kids[0], 'b', "'not'");
+            if (e.kids[0]->k == "bool") { e.k = "bool"; e.num = e.kids[0]->num == 0 ? 1.0 : 0.0; e.kids.clear(); }
+            return e.type = 'b';
+        }
         if (e.k == "bin") {
             char a = value(*e.kids[0]), b = value(*e.kids[1]); const std::string& o = e.s;
             auto bad = [&]() { err(e.file, e.line, "'" + o + "' cannot be used between a " + typeName(a) + " and a " + typeName(b)); };
-            if (o == "and" || o == "or") { if (a != 'b' || b != 'b') bad(); return e.type = 'b'; }
+            if (o == "and" || o == "or") {
+                if (a != 'b' || b != 'b') bad();
+                if (e.kids[0]->k == "bool" && e.kids[1]->k == "bool") {
+                    e.num = (o == "and") ? ((e.kids[0]->num != 0 && e.kids[1]->num != 0) ? 1.0 : 0.0)
+                                         : ((e.kids[0]->num != 0 || e.kids[1]->num != 0) ? 1.0 : 0.0);
+                    e.k = "bool"; e.kids.clear();
+                }
+                return e.type = 'b';
+            }
             if (o == "==" || o == "!=") { if (a != b) bad(); return e.type = 'b'; }
             if (o == "+" && (a == 's' || b == 's')) return e.type = 's';
             if (a != 'n' || b != 'n') bad();
-            return e.type = (o == ">" || o == "<" || o == ">=" || o == "<=") ? 'b' : 'n';
+            bool isCmp = (o == ">" || o == "<" || o == ">=" || o == "<=");
+            if (e.kids[0]->k == "num" && e.kids[1]->k == "num") {
+                double lv = e.kids[0]->num, rv = e.kids[1]->num;
+                if (isCmp) {
+                    bool r = o == ">" ? lv > rv : o == "<" ? lv < rv : o == ">=" ? lv >= rv : lv <= rv;
+                    e.k = "bool"; e.num = r ? 1.0 : 0.0; e.kids.clear();
+                    return e.type = 'b';
+                }
+                if (o == "+" || o == "-" || o == "*" || (o == "/" && rv != 0)) {
+                    double r = o == "+" ? lv + rv : o == "-" ? lv - rv : o == "*" ? lv * rv : lv / rv;
+                    e.k = "num"; e.num = r; e.kids.clear();
+                    return e.type = 'n';
+                }
+            }
+            return e.type = isCmp ? 'b' : 'n';
         }
         if (e.k == "call") {
             auto it = funcs.find(e.s);
@@ -558,6 +588,7 @@ struct Gen {
     void popRcx() { b({0x59}); depth--; }
     void truth() { b({0x48, 0xD1, 0xE0}); }                 // ZF set when the number is 0 or -0
     void load(int slot, bool local) { if (local) { b({0x48, 0x8B, 0x85}); d32(-8 * (slot + 1)); } else { b({0x49, 0x8B, 0x86}); d32(8 * slot); } }
+    void loadRcx(int slot, bool local) { if (local) { b({0x48, 0x8B, 0x8D}); d32(-8 * (slot + 1)); } else { b({0x49, 0x8B, 0x8E}); d32(8 * slot); } }
     void store(int slot, bool local) { if (local) { b({0x48, 0x89, 0x85}); d32(-8 * (slot + 1)); } else { b({0x49, 0x89, 0x86}); d32(8 * slot); } }
     void xmm() { b({0x66, 0x48, 0x0F, 0x6E, 0xC0, 0x66, 0x48, 0x0F, 0x6E, 0xC9}); }   // xmm0 = rax, xmm1 = rcx
     void fromXmm() { b({0x66, 0x48, 0x0F, 0x7E, 0xC0}); }
@@ -698,7 +729,7 @@ struct Gen {
             expr(*s.kids[1]);
             if (s.s != "=") {
                 if (v.type == 's') toText(s.kids[1]->type);
-                push(); load(v.slot, v.local); popRcx();
+                b({0x48, 0x89, 0xC1}); load(v.slot, v.local);        // rcx = rhs, rax = current (no push/pop!)
                 if (v.type == 's') pair("rt_concat"); else arith(s.s.substr(0, 1));
             }
             store(v.slot, v.local); return;
@@ -722,8 +753,8 @@ struct Gen {
             if (each) { expr(*s.kids[1]); store(i, s.local); expr(*s.kids[2]); store(end, s.local); }
             else { num(0); store(i, s.local); expr(*s.kids[0]); store(end, s.local); }
             size_t top = c.size();
-            load(end, s.local); push(); load(i, s.local); popRcx(); xmm();
-            b({0x66, 0x0F, 0x2E, 0xC8});                      // end vs i
+            loadRcx(end, s.local); load(i, s.local); xmm();           // rcx = end, rax = i (no push/pop!)
+            b({0x66, 0x0F, 0x2E, 0xC8});                              // end vs i
             size_t out = jump({0x0F, 0x86});                  // jbe: stop when i >= end
             if (each) { load(i, s.local); store(s.kids[0]->slot, s.kids[0]->local); }
             loops.push_back({}); stmt(*s.kids[each ? 3 : 1]);

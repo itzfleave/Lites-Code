@@ -92,13 +92,31 @@ static int channel(const std::string& s) {
     fail("unknown channel \"%s\" (use red, green, blue or alpha)", s.c_str());
 }
 // Drawing clips silently; direct pixel access does not.
-static void blend(Img& m, int x, int y, uint32_t c) {
-    if (x < 0 || y < 0 || x >= m.w || y >= m.h) return;
-    uint32_t& d = m.p[(size_t)y * m.w + x];
-    int a = CH(c, 3);
+static inline uint32_t div255(uint32_t x) {
+    uint32_t t = x + 128;
+    return (t + (t >> 8)) >> 8;
+}
+static inline void blendPixel(uint32_t& d, uint32_t c) {
+    uint32_t a = CH(c, 3);
     if (a == 255) { d = c; return; }
-    int o[3]; for (int i = 0; i < 3; i++) o[i] = (CH(c, i) * a + CH(d, i) * (255 - a)) / 255;
-    d = pack(o[0], o[1], o[2], a + CH(d, 3) * (255 - a) / 255);
+    if (a == 0) return;
+    uint32_t inv = 255 - a;
+    uint32_t r = div255(CH(c, 0) * a + CH(d, 0) * inv);
+    uint32_t g = div255(CH(c, 1) * a + CH(d, 1) * inv);
+    uint32_t b = div255(CH(c, 2) * a + CH(d, 2) * inv);
+    uint32_t da = a + div255(CH(d, 3) * inv);
+    d = pack((int)r, (int)g, (int)b, (int)da);
+}
+static inline void blendPremul(uint32_t& d, uint32_t ra, uint32_t ga, uint32_t ba, uint32_t a, uint32_t inv) {
+    uint32_t r = div255(ra + CH(d, 0) * inv);
+    uint32_t g = div255(ga + CH(d, 1) * inv);
+    uint32_t b = div255(ba + CH(d, 2) * inv);
+    uint32_t da = a + div255(CH(d, 3) * inv);
+    d = (r) | (g << 8) | (b << 16) | (da << 24);
+}
+static inline void blend(Img& m, int x, int y, uint32_t c) {
+    if ((unsigned)x >= (unsigned)m.w || (unsigned)y >= (unsigned)m.h) return;
+    blendPixel(m.p[(size_t)y * m.w + x], c);
 }
 template <class F> static u64 map(u64 id, F f) {
     Img& s = im(id); u64 out = newImg(s.w, s.h); Img& d = *imgs[out];
@@ -117,10 +135,15 @@ static std::vector<uint32_t> frame; static int fw, fh;
 static long frames = 0, maxFrames = -1;
 static double delta = 1.0 / 60;
 static std::chrono::steady_clock::time_point lastTick;
-static std::vector<uint32_t> bgra(const std::vector<uint32_t>& p) {
-    std::vector<uint32_t> o(p.size());
-    for (size_t i = 0; i < p.size(); i++) o[i] = (p[i] & 0xff00ff00u) | ((p[i] & 255) << 16) | ((p[i] >> 16) & 255);
-    return o;
+static void copyToBgra(const std::vector<uint32_t>& p, std::vector<uint32_t>& o) {
+    const size_t n = p.size();
+    if (o.size() != n) o.resize(n);
+    const uint32_t* __restrict src = p.data();
+    uint32_t* __restrict dst = o.data();
+    for (size_t i = 0; i < n; i++) {
+        uint32_t v = src[i];
+        dst[i] = (v & 0xff00ff00u) | ((v & 255u) << 16) | ((v >> 16) & 255u);
+    }
 }
 #ifdef _WIN32
 static HWND hwnd;
@@ -135,8 +158,12 @@ static void paint(HDC dc) {
     BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER); bi.bmiHeader.biWidth = fw; bi.bmiHeader.biHeight = -fh;
     bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
     RECT r; GetClientRect(hwnd, &r);
-    SetStretchBltMode(dc, HALFTONE); SetBrushOrgEx(dc, 0, 0, 0);
-    StretchDIBits(dc, 0, 0, r.right, r.bottom, 0, 0, fw, fh, frame.data(), &bi, DIB_RGB_COLORS, SRCCOPY);
+    if (r.right == fw && r.bottom == fh) {
+        SetDIBitsToDevice(dc, 0, 0, fw, fh, 0, 0, 0, fh, frame.data(), &bi, DIB_RGB_COLORS);
+    } else {
+        SetStretchBltMode(dc, COLORONCOLOR);
+        StretchDIBits(dc, 0, 0, r.right, r.bottom, 0, 0, fw, fh, frame.data(), &bi, DIB_RGB_COLORS, SRCCOPY);
+    }
 }
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_CLOSE) { winOpen = false; DestroyWindow(h); return 0; }
@@ -151,6 +178,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcA(h, m, w, l);
 }
 static void openWindow(int w, int h) {
+    timeBeginPeriod(1);
     SetProcessDPIAware();
     WNDCLASSA wc = {}; wc.lpfnWndProc = proc; wc.hInstance = GetModuleHandle(0); wc.lpszClassName = "LitesWindow";
     wc.hCursor = LoadCursor(0, IDC_ARROW); RegisterClassA(&wc);
@@ -416,30 +444,67 @@ F(rt_difference) {
 F(rt_clear) { Img& m = im(a[0]); std::fill(m.p.begin(), m.p.end(), (uint32_t)a[1]); return 0; }
 F(rt_present) {
     Img& m = im(a[0]); ensureWindow(m.w, m.h);
-    if (winOpen) { frame = bgra(m.p); fw = m.w; fh = m.h; show(); if (!usedGameLoop) pump(); }
+    if (winOpen) { copyToBgra(m.p, frame); fw = m.w; fh = m.h; show(); if (!usedGameLoop) pump(); }
     return 0;
 }
 F(rt_rect) {
     Img& m = im(a[0]); long long x = I(a[1]), y = I(a[2]), w = I(a[3]), h = I(a[4]);
-    for (long long j = std::max(0LL, y); j < std::min<long long>(m.h, y + h); j++)
-        for (long long i = std::max(0LL, x); i < std::min<long long>(m.w, x + w); i++) blend(m, (int)i, (int)j, (uint32_t)a[5]);
+    int x0 = (int)std::max(0LL, x), x1 = (int)std::min<long long>(m.w, x + w);
+    int y0 = (int)std::max(0LL, y), y1 = (int)std::min<long long>(m.h, y + h);
+    uint32_t c = (uint32_t)a[5];
+    uint32_t alpha = CH(c, 3);
+    if (alpha == 0 || x0 >= x1 || y0 >= y1) return 0;
+    uint32_t ra = CH(c, 0) * alpha, ga = CH(c, 1) * alpha, ba = CH(c, 2) * alpha, inv = 255 - alpha;
+    for (int j = y0; j < y1; j++) {
+        uint32_t* row = m.p.data() + (size_t)j * m.w;
+        if (alpha == 255) {
+            std::fill_n(row + x0, x1 - x0, c);
+        } else {
+            for (int i = x0; i < x1; i++) blendPremul(row[i], ra, ga, ba, alpha, inv);
+        }
+    }
     return 0;
 }
 static double num(u64 v) { double d = N(v); if (!(d > -1e7 && d < 1e7)) fail("number %g is too large to draw with", d); return d; }
 // Anti-aliased rounded box; a circle is a box whose radius is half its size.
 static void roundBox(Img& m, double x, double y, double w, double h, double r, uint32_t c) {
     if (w <= 0 || h <= 0) return;
+    uint32_t alpha = CH(c, 3);
+    if (alpha == 0) return;
     r = std::clamp(r, 0.0, std::min(w, h) / 2);
     double cx = x + w / 2, cy = y + h / 2;
+    double hx = w / 2 - r, hy = h / 2 - r;
+    double rIn = std::max(0.0, r - 0.5), rOut = r + 0.5;
+    double rIn2 = rIn * rIn, rOut2 = rOut * rOut;
+    uint32_t rgb = c & 0xffffff;
+    uint32_t ra = CH(c, 0) * alpha, ga = CH(c, 1) * alpha, ba = CH(c, 2) * alpha, inv = 255 - alpha;
     int x0 = (int)std::max(0.0, std::floor(x)), x1 = (int)std::min<double>(m.w - 1, std::ceil(x + w));
     int y0 = (int)std::max(0.0, std::floor(y)), y1 = (int)std::min<double>(m.h - 1, std::ceil(y + h));
     for (int j = y0; j <= y1; j++) {
-        double dy = std::fabs(j + 0.5 - cy) - (h / 2 - r);
+        double dy = std::fabs(j + 0.5 - cy) - hy;
+        double dy2 = dy > 0 ? dy * dy : 0.0;
+        uint32_t* row = m.p.data() + (size_t)j * m.w;
         for (int i = x0; i <= x1; i++) {
-            double dx = std::fabs(i + 0.5 - cx) - (w / 2 - r);
-            double d = dx > 0 && dy > 0 ? std::sqrt(dx * dx + dy * dy) - r : std::max(dx, dy) - r;
-            if (d <= -0.5) blend(m, i, j, c);
-            else if (d < 0.5) blend(m, i, j, (c & 0xffffff) | (uint32_t)(CH(c, 3) * (0.5 - d)) << 24);
+            double dx = std::fabs(i + 0.5 - cx) - hx;
+            if (dx > 0 && dy > 0) {
+                double d2 = dx * dx + dy2;
+                if (d2 >= rOut2) continue;
+                if (d2 <= rIn2) {
+                    if (alpha == 255) row[i] = c;
+                    else blendPremul(row[i], ra, ga, ba, alpha, inv);
+                } else {
+                    double d = std::sqrt(d2) - r;
+                    blendPixel(row[i], rgb | (uint32_t)(alpha * (0.5 - d)) << 24);
+                }
+            } else {
+                double d = (dx > dy ? dx : dy) - r;
+                if (d <= -0.5) {
+                    if (alpha == 255) row[i] = c;
+                    else blendPremul(row[i], ra, ga, ba, alpha, inv);
+                } else if (d < 0.5) {
+                    blendPixel(row[i], rgb | (uint32_t)(alpha * (0.5 - d)) << 24);
+                }
+            }
         }
     }
 }
@@ -454,8 +519,16 @@ F(rt_line) {
 }
 F(rt_draw_image) {
     Img& m = im(a[0]); Img& s = im(a[1]); int ox = I(a[2]), oy = I(a[3]);
-    std::vector<uint32_t> src = s.p;
-    for (int y = 0; y < s.h; y++) for (int x = 0; x < s.w; x++) blend(m, ox + x, oy + y, src[(size_t)y * s.w + x]);
+    std::vector<uint32_t> tmp;
+    const uint32_t* src = s.p.data();
+    if (&m == &s) { tmp = s.p; src = tmp.data(); }
+    int x0 = std::max(0, -ox), x1 = std::min(s.w, m.w - ox);
+    int y0 = std::max(0, -oy), y1 = std::min(s.h, m.h - oy);
+    for (int y = y0; y < y1; y++) {
+        uint32_t* dstRow = m.p.data() + (size_t)(oy + y) * m.w + ox;
+        const uint32_t* srcRow = src + (size_t)y * s.w;
+        for (int x = x0; x < x1; x++) blendPixel(dstRow[x], srcRow[x]);
+    }
     return 0;
 }
 static void text(Img& m, const std::string& s, int x, int y, uint32_t c) {

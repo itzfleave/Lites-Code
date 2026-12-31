@@ -102,10 +102,10 @@ inline std::string normalizeSimpleSyntax(const std::string& source) {
             emit(indent + "else when " + equalitySimple(condition) + " do");
         } else if (startsWordSimple(clean, "else if") && !blocks.empty() && blocks.back() == "if") {
             const std::string condition = trimSimple(clean.substr(7));
-            emit(indent + "else if (" + equalitySimple(condition) + ") {");
+            emit(indent + "} else if (" + equalitySimple(condition) + ") {");
         } else if (clean == "else") {
             if (!blocks.empty() && blocks.back() == "when") emit(indent + "else do");
-            else if (!blocks.empty() && blocks.back() == "if") emit(indent + "else {");
+            else if (!blocks.empty() && blocks.back() == "if") emit(indent + "} else {");
             else emit(original);
         } else if (startsWordSimple(clean, "when")) {
             const std::string condition = trimSimple(clean.substr(4));

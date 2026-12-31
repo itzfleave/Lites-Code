@@ -25,3 +25,14 @@ end
 test.expect(var.count == 2, "while loops work")
 
 show "Simple syntax checks passed"
+
+
+var.level = 2
+if var.level = 1
+    var.choice = 1
+else if var.level = 2
+    var.choice = 2
+else
+    var.choice = 3
+end
+test.expect(var.choice == 2, "if and else-if blocks work")

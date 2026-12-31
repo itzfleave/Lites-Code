@@ -1,0 +1,52 @@
+================================================================================
+LITES SOURCE-AVAILABLE & LIBRARY ECOSYSTEM LICENSE
+Copyright (c) 2026 ItzFleave
+================================================================================
+
+1. DEFINITIONS
+"The Software" refers to the Lites compiler, interpreter, standard library,
+documentation, and underlying source code.
+"User" refers to any individual or entity downloading, viewing, or using the
+Software.
+"User Library" refers to external packages, modules, or add-ons written in
+Lites by a User that interact with the Software via its public syntax or APIs.
+
+2. GRANT OF USE (COMPILER & SOURCE CODE)
+Subject to the terms of this License, the Copyright Holder grants the User a
+non-exclusive, non-transferable, revocable license to:
+  a) Download, install, and run the Software to write, compile, and execute
+     programs.
+  b) View and read the source code of the Software strictly for educational,
+     debugging, or security-auditing purposes.
+
+3. RESTRICTIONS ON THE SOFTWARE
+The User is strictly prohibited from:
+  a) Copying, modifying, altering, or creating derivative works of the Software
+     (including its compiler, interpreter, or core source code).
+  b) Redistributing, hosting, selling, sublicensing, or mirroring the Software
+     on any public or private platform without prior written permission from
+     the Copyright Holder.
+  c) Rebranding or publishing a competing programming language based on the
+     Software's source code.
+
+4. ECOSYSTEM & USER LIBRARIES EXCEPTION
+Notwithstanding Section 3, the Copyright Holder explicitly permits and
+encourages Users to build the ecosystem. Users are fully allowed to:
+  a) Write, compile, and distribute their own programs created using the
+     Software.
+  b) Create, publish, upload, and share original User Libraries (e.g., on
+     GitHub, package managers, or personal websites) under any license the
+     User chooses, provided those libraries do not contain copied portions of
+     the Software's core source code.
+
+5. OWNERSHIP
+The Copyright Holder retains all rights, title, and interest in and to the
+Software. Users retain full copyright and ownership over the original programs
+and User Libraries they write.
+
+6. DISCLAIMER OF WARRANTY
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING
+FROM THE USE OF THE SOFTWARE.

@@ -1,0 +1,828 @@
+﻿// Lites compiler: lexer -> parser -> AST -> type checker -> x86-64 code.
+#include "compiler.h"
+#include "builtins.h"
+#include <cstdio>
+#include <cstdint>
+#include <cstring>
+#include <cstdlib>
+#include <map>
+#include <memory>
+#include <set>
+#include <stdexcept>
+#include <algorithm>
+#include <filesystem>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+namespace fs = std::filesystem;
+
+namespace {
+struct Builtin { const char* name; const char* sym; const char* args; char ret; };
+#define X(n, f, a, r) {n, #f, a, r},
+const Builtin BI[] = { BUILTINS(X) };
+#undef X
+int rtIndex(const char* sym) { for (int i = 0;; i++) if (!strcmp(BI[i].sym, sym)) return i; }
+
+static fs::path selfExeDir() {
+#ifdef _WIN32
+    char p[4096] = {};
+    GetModuleFileNameA(0, p, sizeof p - 1);
+    return fs::path(p).parent_path();
+#else
+    char p[4096] = {};
+    ssize_t n = readlink("/proc/self/exe", p, sizeof p - 1);
+    if (n <= 0) return fs::current_path();
+    p[n] = 0;
+    return fs::path(p).parent_path();
+#endif
+}
+
+static std::string resolveModule(const std::string& mod, const std::string& fromFile) {
+    fs::path base = fs::path(fromFile).parent_path();
+    (void)base;
+    fs::path exe = selfExeDir();
+    // support dotted names like my.tools -> my/tools
+    std::string modPath = mod;
+    for (char& c : modPath) if (c == '.') c = '/';
+    auto tryOne = [&](const fs::path& cand) -> std::string {
+        std::error_code ec;
+        if (fs::exists(cand, ec)) return fs::weakly_canonical(cand, ec).string();
+        return "";
+    };
+    // Libraries are always in <Lites>/libs (next to the compiler), e.g. .../Documents/Lites/libs
+    // Native C++ libraries are .dll (Windows) / .so (Linux). A .li module is also supported.
+    fs::path libs = exe / "libs";
+    for (const char* suf : {".dll", ".so", ".li", "/lib.li", "/init.li"}) {
+        std::string found = tryOne(libs / (modPath + std::string(suf)));
+        if (!found.empty()) return found;
+    }
+#ifdef _WIN32
+    return (libs / (modPath + ".dll")).string();
+#else
+    return (libs / (modPath + ".so")).string();
+#endif
+}
+
+std::vector<std::string> FILES;
+[[noreturn]] void err(int file, int line, const std::string& m) {
+    throw std::runtime_error(FILES[file] + ":" + std::to_string(line) + ": error: " + m);
+}
+const char* typeName(char t) {
+    switch (t) { case 'n': return "number"; case 'b': return "bool"; case 's': return "text"; case 'i': return "image"; case 'p': return "color"; default: return "nothing"; }
+}
+
+// ---------- lexer ----------
+struct Tok { int kind; std::string s; double num; int line; };   // kind: 0 end, 1 name, 2 number, 3 text, 4 symbol
+std::vector<Tok> lex(const std::string& src, int file) {
+    std::vector<Tok> out; int line = 1; size_t i = 0;
+    if (src.compare(0, 3, "\xEF\xBB\xBF") == 0) i = 3;
+    while (i < src.size()) {
+        unsigned char c = src[i];
+        if (c == '\n') { line++; i++; }
+        else if (isspace(c)) i++;
+        else if (src.compare(i, 2, "//") == 0) { while (i < src.size() && src[i] != '\n') i++; }
+        else if (isalpha(c) || c == '_') {
+            size_t j = i; while (i < src.size() && (isalnum((unsigned char)src[i]) || src[i] == '_')) i++;
+            out.push_back({1, src.substr(j, i - j), 0, line});
+        } else if (isdigit(c)) {
+            size_t j = i; while (i < src.size() && isdigit((unsigned char)src[i])) i++;
+            if (i + 1 < src.size() && src[i] == '.' && isdigit((unsigned char)src[i + 1])) { i++; while (i < src.size() && isdigit((unsigned char)src[i])) i++; }
+            out.push_back({2, src.substr(j, i - j), std::stod(src.substr(j, i - j)), line});
+        } else if (c == '"') {
+            std::string s; i++;
+            while (i < src.size() && src[i] != '"' && src[i] != '\n') {
+                if (src[i] == '\\' && i + 1 < src.size()) { char e = src[++i]; s += e == 'n' ? '\n' : e == 't' ? '\t' : e; i++; }
+                else s += src[i++];
+            }
+            if (i >= src.size() || src[i] != '"') err(file, line, "this text is missing its closing quote");
+            i++; out.push_back({3, s, 0, line});
+        } else {
+            std::string two = src.substr(i, 2);
+            if (two == "==" || two == "!=" || two == ">=" || two == "<=" || two == "+=" || two == "-=") { out.push_back({4, two, 0, line}); i += 2; }
+            else if (strchr(";(){},.=<>+-*/%", c)) { out.push_back({4, std::string(1, c), 0, line}); i++; }
+            else err(file, line, std::string("unexpected character '") + (char)c + "'");
+        }
+    }
+    out.push_back({0, "end of file", 0, line});
+    return out;
+}
+
+// ---------- AST ----------
+struct Node;
+using P = std::unique_ptr<Node>;
+struct Node {
+    std::string k, s;          // kind, name/operator
+    double num = 0;
+    char type = 0, decl = 0;   // checked type, declared type
+    int line = 0, file = 0, field = -1, slot = -1, bi = -1;
+    bool local = false;
+    std::vector<P> kids;
+};
+struct Func { std::string name; std::vector<P> params; P body; char ret = 0; int state = 0, nlocals = 0, line = 0, file = 0; size_t offset = 0; };
+
+// ---------- parser ----------
+struct Parser {
+    std::vector<Tok> t; size_t i = 0; int file;
+    std::map<std::string, Func>& funcs;
+    std::set<std::string>& used;
+    std::vector<Plugin>& pendingPlugins;
+    int depth = 0;
+    Parser(std::map<std::string, Func>& f, std::set<std::string>& u, std::vector<Plugin>& pl) : file(0), funcs(f), used(u), pendingPlugins(pl) {}
+    const Tok& cur() { return t[i]; }
+    bool is(const char* s, int ahead = 0) { const Tok& k = t[std::min(i + ahead, t.size() - 1)]; return (k.kind == 1 || k.kind == 4) && k.s == s; }
+    bool eat(const char* s) { if (is(s)) { i++; return true; } return false; }
+    void need(const char* s) {
+        if (eat(s)) return;
+        int line = (std::string(s) == ";" && i) ? t[i - 1].line : cur().line;
+        err(file, line, std::string("expected '") + s + "' " + (std::string(s) == ";" ? "at the end of this statement" : "before '" + cur().s + "'"));
+    }
+    std::string name() { if (cur().kind != 1) err(file, cur().line, "expected a name, found '" + cur().s + "'"); return t[i++].s; }
+    P node(const std::string& k, int line = 0) { P n(new Node); n->k = k; n->line = line ? line : cur().line; n->file = file; return n; }
+    struct Deep { Parser& p; Deep(Parser& p) : p(p) { if (++p.depth > 500) err(p.file, p.cur().line, "code is nested too deeply"); } ~Deep() { p.depth--; } };
+
+    // after "var": .name  |  .number.name  |  .name.field
+    P variable() {
+        P v = node("var", t[i - 1].line);
+        if (!eat(".")) err(file, v->line, "every variable must be written as var.name");
+        std::string a = name();
+        if ((a == "number" || a == "text" || a == "bool") && is(".")) { i++; v->decl = a == "number" ? 'n' : a == "text" ? 's' : 'b'; a = name(); }
+        v->s = a;
+        if (eat(".")) {
+            std::string f = name();
+            v->field = f == "red" ? 0 : f == "green" ? 1 : f == "blue" ? 2 : f == "alpha" ? 3 : -1;
+            if (v->field < 0) err(file, v->line, "unknown field '." + f + "' (colors have red, green, blue, alpha)");
+        }
+        return v;
+    }
+    std::vector<P> args() {
+        std::vector<P> a; need("(");
+        if (!eat(")")) { do a.push_back(expr()); while (eat(",")); need(")"); }
+        return a;
+    }
+    P primary() {
+        Deep d(*this);
+        const Tok k = cur();
+        if (k.kind == 2) { i++; P n = node("num", k.line); n->num = k.num; return n; }
+        if (k.kind == 3) { i++; P n = node("str", k.line); n->s = k.s; return n; }
+        if (eat("(")) { P e = expr(); need(")"); return e; }
+        if (eat("true") || eat("false")) { P n = node("bool", k.line); n->num = k.s == "true"; return n; }
+        if (eat("var")) return variable();
+        if (eat("fn")) { need("."); P c = node("call", k.line); c->s = name(); c->kids = args(); return c; }
+        if (k.kind == 1) {
+            i++; std::string full = k.s;
+            while (eat(".")) full += "." + name();
+            static const std::map<std::string, uint32_t> colors = {{"color.black", 0xff000000u}, {"color.white", 0xffffffffu}, {"color.red", 0xff0000ffu},
+                {"color.green", 0xff00ff00u}, {"color.blue", 0xffff0000u}, {"color.yellow", 0xff00ffffu}, {"color.gray", 0xff808080u}, {"color.transparent", 0}};
+            if (colors.count(full)) { P n = node("color", k.line); n->num = colors.at(full); return n; }
+            if (!is("(")) {
+                if (full.find('.') == std::string::npos) err(file, k.line, "'" + full + "' is not known. Variables need the var. prefix: var." + full);
+                err(file, k.line, "expected '(' after " + full);
+            }
+            P c = node("lib", k.line); c->s = full; c->kids = args(); return c;
+        }
+        err(file, k.line, "expected a value, found '" + k.s + "'");
+    }
+    P unary() {
+        Deep d(*this); int line = cur().line;
+        if (eat("-")) { P n = node("neg", line); n->kids.push_back(unary()); return n; }
+        if (eat("not")) { P n = node("not", line); n->kids.push_back(binary(3)); return n; }
+        return primary();
+    }
+    P binary(int level) {
+        static const std::vector<std::vector<const char*>> ops = {{"or"}, {"and"}, {"==", "!="}, {">=", "<=", ">", "<"}, {"+", "-"}, {"*", "/", "%"}};
+        if (level >= (int)ops.size()) return unary();
+        P left = binary(level + 1);
+        int chain = 0;
+        for (;;) {
+            const char* found = nullptr;
+            for (const char* o : ops[level]) if (is(o)) found = o;
+            if (!found) return left;
+            if (++chain > 2000) err(file, cur().line, "this expression is too long; split it into several variables");
+            P n = node("bin"); n->s = found; i++;
+            n->kids.push_back(std::move(left)); n->kids.push_back(binary(level + 1));
+            left = std::move(n);
+        }
+    }
+    P expr() { return binary(0); }
+    P block() {
+        Deep d(*this);
+        P b = node("block"); need("{");
+        while (!eat("}")) { if (cur().kind == 0) err(file, cur().line, "missing '}'"); b->kids.push_back(statement()); }
+        return b;
+    }
+    P whenRest(int line) {       // after "when": cond do stmts [else do stmts | else when ...] }
+        Deep d(*this);
+        P n = node("if", line); n->kids.push_back(expr()); need("do");
+        P yes = node("block");
+        while (!is("else") && !is("}")) { if (cur().kind == 0) err(file, line, "this {when ...} is missing its closing '}'"); yes->kids.push_back(statement()); }
+        n->kids.push_back(std::move(yes));
+        if (eat("else")) {
+            if (eat("when")) { P b = node("block"); b->kids.push_back(whenRest(line)); n->kids.push_back(std::move(b)); return n; }
+            need("do");
+            P no = node("block");
+            while (!eat("}")) { if (cur().kind == 0) err(file, line, "this {when ...} is missing its closing '}'"); no->kids.push_back(statement()); }
+            n->kids.push_back(std::move(no));
+        } else need("}");
+        return n;
+    }
+    P ifStmt(int line) {
+        Deep d(*this);
+        P n = node("if", line); need("("); n->kids.push_back(expr()); need(")"); n->kids.push_back(block());
+        if (eat("else")) {
+            if (is("if")) { int l = cur().line; i++; P b = node("block"); b->kids.push_back(ifStmt(l)); n->kids.push_back(std::move(b)); }
+            else n->kids.push_back(block());
+        }
+        return n;
+    }
+    P statement() {
+        int line = cur().line;
+        if (is("{")) { if (is("when", 1)) { i += 2; return whenRest(line); } return block(); }
+        if (eat("if")) return ifStmt(line);
+        if (eat("loop")) {
+            need("."); std::string kind = name();
+            if (kind == "times") { P n = node("times", line); need("="); n->kids.push_back(expr()); n->kids.push_back(block()); return n; }
+            if (kind == "while") { P n = node("while", line); need("("); n->kids.push_back(expr()); need(")"); n->kids.push_back(block()); return n; }
+            if (kind == "game") { P n = node("game", line); n->kids.push_back(block()); return n; }
+            if (kind == "each") {
+                P n = node("each", line); need("("); need("var"); n->kids.push_back(variable()); need("in"); need("range"); need("(");
+                n->kids.push_back(expr()); need(","); n->kids.push_back(expr()); need(")"); need(")"); n->kids.push_back(block()); return n;
+            }
+            err(file, line, "loop." + kind + " is not available in this version of Lites");
+        }
+        if (eat("return")) { P n = node("return", line); if (!is(";")) n->kids.push_back(expr()); need(";"); return n; }
+        if (eat("break")) { need(";"); return node("break", line); }
+        if (eat("continue")) { need(";"); return node("continue", line); }
+        if (is("fn") && is(".", 1) && is("(", 3)) {
+            size_t j = i + 3; int open = 0;
+            do { if (t[j].s == "(" && t[j].kind == 4) open++; if (t[j].s == ")" && t[j].kind == 4) open--; j++; } while (open && t[j].kind);
+            if (t[j].kind == 4 && t[j].s == "{") err(file, line, "functions can only be defined at the top level of a file");
+        }
+        if (eat("var")) {
+            P v = variable();
+            std::string op = cur().s;
+            if (op != "=" && op != "+=" && op != "-=") err(file, line, "expected '=' after var." + v->s);
+            i++;
+            P n = node("assign", line); n->s = op; n->kids.push_back(std::move(v)); n->kids.push_back(expr()); need(";"); return n;
+        }
+        P e = expr();
+        if (e->k != "call" && e->k != "lib") err(file, line, "this line does nothing");
+        need(";");
+        P n = node("expr", line); n->kids.push_back(std::move(e)); return n;
+    }
+    bool isFunctionDef() {
+        if (!(is("fn") && is(".", 1) && is("(", 3))) return false;
+        size_t j = i + 3; int open = 0;
+        do { if (t[j].kind == 4 && t[j].s == "(") open++; if (t[j].kind == 4 && t[j].s == ")") open--; j++; } while (open && t[j].kind);
+        return t[j].kind == 4 && t[j].s == "{";
+    }
+    void parseFile(const std::string& path, Node& main) {
+        FILE* f = fopen(path.c_str(), "rb");
+        if (!f) throw std::runtime_error("error: cannot open " + path);
+        std::string src; char buf[4096]; size_t n;
+        while ((n = fread(buf, 1, sizeof buf, f))) src.append(buf, n);
+        fclose(f);
+        file = (int)FILES.size(); FILES.push_back(fs::path(path).filename().string());
+        used.insert(fs::weakly_canonical(path).string());
+        t = lex(src, file); i = 0;
+        while (cur().kind) {
+            if (eat("use")) {
+                int line = cur().line;
+                std::string next;
+                if (cur().kind == 3) {
+                    next = (fs::path(path).parent_path() / cur().s).string();
+                    i++; need(";");
+                } else if (cur().kind == 1) {
+                    std::string mod = cur().s; i++;
+                    while (eat(".")) mod += "." + name();
+                    need(";");
+                    next = resolveModule(mod, path);
+                } else {
+                    err(file, line, "use needs a file name in quotes or a library name: use \"player.li\"; or use mathlib;");
+                }
+                if (!fs::exists(next)) err(file, line, "cannot find library/module: " + next + " (put .li libraries in the Lites/libs folder)");
+                std::string ext = fs::path(next).extension().string();
+                for (auto& c : ext) c = (char)tolower((unsigned char)c);
+                if (ext == ".dll" || ext == ".so" || ext == ".dylib") {
+                    err(file, line, "native library '" + next + "' is a C++ DLL. Declare it with: plugin \"" + fs::path(next).filename().string() + "\" { fn.number name(var.number.x) = \"symbol\"; }");
+                }
+                std::string canon = fs::weakly_canonical(next).string();
+                if (!used.count(canon)) {
+                    auto st = std::move(t); size_t si = i; int sf = file;
+                    parseFile(next, main);
+                    t = std::move(st); i = si; file = sf;
+                }
+            } else if (is("plugin")) {
+                int line = cur().line; i++;
+                if (cur().kind != 3) err(file, line, "plugin needs a library file name in quotes: plugin \"mylib.dll\" { ... }");
+                std::string lib = cur().s; i++; need("{");
+                // Default native library location: <Lites>/libs/<name>.dll (or .so)
+                {
+                    fs::path lp(lib);
+                    if (lp.is_relative() && !lib.empty()) {
+                        fs::path libs = selfExeDir() / "libs";
+                        fs::path candidate = libs / lp;
+                        std::error_code ec;
+                        if (!fs::exists(candidate, ec)) {
+#ifdef _WIN32
+                            if (!candidate.has_extension()) candidate += ".dll";
+#else
+                            if (!candidate.has_extension()) candidate += ".so";
+#endif
+                        }
+                        if (fs::exists(candidate, ec)) lib = fs::weakly_canonical(candidate, ec).string();
+                        else {
+                            // keep original if user gave an explicit path that exists relative to source
+                            fs::path rel = fs::path(path).parent_path() / lp;
+                            if (fs::exists(rel, ec)) lib = fs::weakly_canonical(rel, ec).string();
+                            else lib = candidate.string();
+                        }
+                    }
+                }
+                Plugin pl; pl.lib = lib;
+                while (!eat("}")) {
+                    if (cur().kind == 0) err(file, line, "this plugin block is missing its closing '}'");
+                    if (!eat("fn")) err(file, cur().line, "expected fn inside a plugin block");
+                    need(".");
+                    std::string rt = name();
+                    char ret = rt == "number" ? 'n' : rt == "text" ? 's' : rt == "bool" ? 'b' : rt == "image" ? 'i' : rt == "color" ? 'p' : rt == "none" || rt == "void" ? 'v' : 0;
+                    if (!ret) err(file, cur().line, "plugin return type must be number, text, bool, image, color, or none");
+                    PluginFunc pf; pf.ret = ret;
+                    // dotted name
+                    pf.name = name();
+                    while (eat(".")) pf.name += "." + name();
+                    need("(");
+                    if (!eat(")")) {
+                        do {
+                            need("var"); need(".");
+                            std::string at = name();
+                            char atc = at == "number" ? 'n' : at == "text" ? 's' : at == "bool" ? 'b' : at == "image" ? 'i' : at == "color" ? 'p' : 0;
+                            if (!atc) err(file, cur().line, "plugin parameter type must be number, text, bool, image, or color");
+                            pf.args += atc;
+                            need("."); name(); // parameter name (kept for readability)
+                        } while (eat(","));
+                        need(")");
+                    }
+                    need("=");
+                    if (cur().kind != 3) err(file, cur().line, "expected the C symbol name in quotes after '='");
+                    pf.symbol = cur().s; i++; need(";");
+                    // avoid duplicates
+                    for (auto& ex : pl.funcs) if (ex.name == pf.name) err(file, line, "plugin function " + pf.name + " is declared twice");
+                    pl.funcs.push_back(std::move(pf));
+                }
+                pendingPlugins.push_back(std::move(pl));
+            } else if (isFunctionDef()) {
+                Func fn; fn.line = cur().line; fn.file = file; i += 2; fn.name = name(); need("(");
+                if (!eat(")")) { do { need("var"); fn.params.push_back(variable()); } while (eat(",")); need(")"); }
+                fn.body = block();
+                if (funcs.count(fn.name)) err(file, fn.line, "fn." + fn.name + " is defined twice");
+                funcs[fn.name] = std::move(fn);
+            } else main.kids.push_back(statement());
+        }
+    }
+};
+
+static bool givesValue(const Node& s) {
+    if (s.k == "return") return !s.kids.empty();
+    for (auto& c : s.kids) if (givesValue(*c)) return true;
+    return false;
+}
+
+// ---------- type checker ----------
+struct Var { char type; int slot; };
+struct Checker {
+    std::map<std::string, Func>& funcs;
+    std::map<std::string, Var> globals;
+    std::map<std::string, Var>* locals = nullptr;
+    Func* fn = nullptr;
+    int nglobals = 2, loops = 0;       // slot 0: current line, slot 1: call depth
+    bool usesWindow = false;
+    std::vector<std::string> strings;
+    std::vector<Plugin> plugins;
+
+    int hidden() { return fn ? fn->nlocals++ : nglobals++; }
+    Var* find(const std::string& n) {
+        if (locals) { auto it = locals->find(n); if (it != locals->end()) return &it->second; }
+        auto it = globals.find(n); return it == globals.end() ? nullptr : &it->second;
+    }
+    void place(Node& v, Var& x) { v.slot = x.slot; v.local = locals && locals->count(v.s) && &(*locals)[v.s] == &x; }
+    void want(Node& e, char t, const std::string& what) {
+        char got = value(e);
+        if (got != t) err(e.file, e.line, what + " needs a " + typeName(t) + ", but this is a " + typeName(got));
+    }
+    char value(Node& e) { char t = expr(e); if (t == 'v') err(e.file, e.line, "this call does not give back a value"); return t; }
+    int pluginIndex(const PluginFunc& f) {
+        for (size_t i = 0; i < plugins.size(); i++) if (plugins[i].lib == "__pending__" || plugins[i].lib.empty()) {}
+        // ensure there's at least one plugin container by lib at call sites (filled by parser)
+        return 0;
+    }
+    void function(Func& f) {
+        if (f.state) return;
+        f.state = 1;
+        auto* savedLocals = locals; Func* savedFn = fn; int savedLoops = loops;
+        std::map<std::string, Var> mine; locals = &mine; fn = &f; loops = 0;
+        for (auto& p : f.params) {
+            if (mine.count(p->s)) err(p->file, p->line, "two parameters are named var." + p->s);
+            p->type = p->decl ? p->decl : 'n';
+            mine[p->s] = {p->type, f.nlocals++};
+        }
+        if (!givesValue(*f.body)) f.ret = 'v';   // known up front, so recursion checks correctly
+        stmt(*f.body);
+        if (!f.ret) f.ret = 'v';
+        f.state = 2; locals = savedLocals; fn = savedFn; loops = savedLoops;
+    }
+    char expr(Node& e) {
+        if (e.k == "num") return e.type = 'n';
+        if (e.k == "bool") return e.type = 'b';
+        if (e.k == "color") return e.type = 'p';
+        if (e.k == "str") { e.slot = (int)strings.size(); strings.push_back(e.s); return e.type = 's'; }
+        if (e.k == "var") {
+            Var* v = find(e.s);
+            if (!v) err(e.file, e.line, "var." + e.s + " is used before it is given a value");
+            if (e.decl && e.decl != v->type) err(e.file, e.line, "var." + e.s + " is a " + typeName(v->type));
+            place(e, *v);
+            if (e.field >= 0) { if (v->type != 'p') err(e.file, e.line, "var." + e.s + " is not a color, so it has no channels"); return e.type = 'n'; }
+            return e.type = v->type;
+        }
+        if (e.k == "neg") { want(*e.kids[0], 'n', "'-'"); return e.type = 'n'; }
+        if (e.k == "not") { want(*e.kids[0], 'b', "'not'"); return e.type = 'b'; }
+        if (e.k == "bin") {
+            char a = value(*e.kids[0]), b = value(*e.kids[1]); const std::string& o = e.s;
+            auto bad = [&]() { err(e.file, e.line, "'" + o + "' cannot be used between a " + typeName(a) + " and a " + typeName(b)); };
+            if (o == "and" || o == "or") { if (a != 'b' || b != 'b') bad(); return e.type = 'b'; }
+            if (o == "==" || o == "!=") { if (a != b) bad(); return e.type = 'b'; }
+            if (o == "+" && (a == 's' || b == 's')) return e.type = 's';
+            if (a != 'n' || b != 'n') bad();
+            return e.type = (o == ">" || o == "<" || o == ">=" || o == "<=") ? 'b' : 'n';
+        }
+        if (e.k == "call") {
+            auto it = funcs.find(e.s);
+            if (it == funcs.end()) err(e.file, e.line, "there is no function fn." + e.s);
+            Func& f = it->second;
+            if (e.kids.size() != f.params.size()) err(e.file, e.line, "fn." + e.s + " takes " + std::to_string(f.params.size()) + " value(s)");
+            for (size_t i = 0; i < e.kids.size(); i++) want(*e.kids[i], f.params[i]->decl ? f.params[i]->decl : 'n', "fn." + e.s);
+            function(f);
+            if (f.state == 1 && !f.ret) f.ret = 'n';       // recursion before any return: assume number
+            return e.type = f.ret;
+        }
+        // library call
+        if (e.s == "show.txt" || e.s == "show.text") {
+            if (e.kids.size() != 1) err(e.file, e.line, "show.txt takes one value");
+            value(*e.kids[0]); e.bi = -2; return e.type = 'v';
+        }
+        bool known = false; std::vector<char> types;
+        for (int i = 0; i < (int)(sizeof BI / sizeof *BI); i++) {
+            if (e.s != BI[i].name) continue;
+            known = true;
+            if (strlen(BI[i].args) != e.kids.size()) continue;
+            for (size_t k = 0; k < e.kids.size(); k++) want(*e.kids[k], BI[i].args[k], e.s + " (value " + std::to_string(k + 1) + ")");
+            e.bi = i;
+            if (e.s == "window.create" || e.s == "canvas.present") usesWindow = true;
+            return e.type = BI[i].ret;
+        }
+        // plugin call (resolved by parser into plugins list)
+        for (size_t p = 0; p < plugins.size(); p++) {
+            for (size_t f = 0; f < plugins[p].funcs.size(); f++) {
+                const PluginFunc& pf = plugins[p].funcs[f];
+                if (e.s != pf.name) continue;
+                known = true;
+                if (pf.args.size() != e.kids.size()) continue;
+                for (size_t k = 0; k < e.kids.size(); k++) want(*e.kids[k], pf.args[k], e.s + " (value " + std::to_string(k + 1) + ")");
+                e.bi = -100 - (int)p; // plugin index encoded; func index in slot
+                e.slot = (int)f;
+                return e.type = pf.ret;
+            }
+        }
+        if (known) err(e.file, e.line, "wrong number of values for " + e.s);
+        err(e.file, e.line, e.s + " is not available in this version of Lites (see docs/LANGUAGE.md for what is)");
+    }
+    void stmt(Node& s) {
+        if (s.k == "block") { for (auto& c : s.kids) stmt(*c); return; }
+        if (s.k == "expr") { expr(*s.kids[0]); return; }
+        if (s.k == "assign") {
+            Node& v = *s.kids[0]; char t = value(*s.kids[1]);
+            Var* x = find(v.s);
+            if (v.field >= 0) {
+                if (!x || x->type != 'p') err(s.file, s.line, "var." + v.s + " is not a color");
+                if (t != 'n') err(s.file, s.line, "a color channel needs a number");
+                place(v, *x); v.type = 'p'; return;
+            }
+            if (s.s != "=") {
+                if (!x) err(s.file, s.line, "var." + v.s + " is used before it is given a value");
+                if (!(x->type == 'n' && t == 'n') && !(x->type == 's' && s.s == "+=")) err(s.file, s.line, "'" + s.s + "' cannot be used here");
+            } else {
+                if (!x) {
+                    if (v.decl && v.decl != t) err(s.file, s.line, "var." + v.s + " is declared " + typeName(v.decl) + " but the value is a " + typeName(t));
+                    if (locals) x = &((*locals)[v.s] = {t, fn->nlocals++});
+                    else x = &(globals[v.s] = {t, nglobals++});
+                }
+                if (x->type != t || (v.decl && v.decl != t)) err(s.file, s.line, "var." + v.s + " is a " + typeName(x->type) + "; it cannot be given a " + typeName(v.decl && v.decl != t ? v.decl : t));
+            }
+            place(v, *x); v.type = x->type; return;
+        }
+        if (s.k == "if") { want(*s.kids[0], 'b', "a condition"); for (size_t i = 1; i < s.kids.size(); i++) stmt(*s.kids[i]); return; }
+        if (s.k == "times") { want(*s.kids[0], 'n', "loop.times"); s.slot = hidden(); hidden(); s.local = fn; loops++; stmt(*s.kids[1]); loops--; return; }
+        if (s.k == "while") { want(*s.kids[0], 'b', "loop.while"); loops++; stmt(*s.kids[1]); loops--; return; }
+        if (s.k == "game") { usesWindow = true; loops++; stmt(*s.kids[0]); loops--; return; }
+        if (s.k == "each") {
+            want(*s.kids[1], 'n', "range"); want(*s.kids[2], 'n', "range");
+            Node& v = *s.kids[0]; Var* x = find(v.s);
+            if (!x) { if (locals) x = &((*locals)[v.s] = {'n', fn->nlocals++}); else x = &(globals[v.s] = {'n', nglobals++}); }
+            if (x->type != 'n' || v.field >= 0) err(s.file, s.line, "the loop variable must be a number");
+            place(v, *x);
+            s.slot = hidden(); hidden(); s.local = fn;      // own counter and end value
+            loops++; stmt(*s.kids[3]); loops--; return;
+        }
+        if (s.k == "break" || s.k == "continue") { if (!loops) err(s.file, s.line, s.k + " can only be used inside a loop"); return; }
+        if (s.k == "return") {
+            if (!fn) err(s.file, s.line, "return can only be used inside a function");
+            char t = s.kids.empty() ? 'v' : value(*s.kids[0]);
+            if (fn->ret && fn->ret != t) err(s.file, s.line, "fn." + fn->name + " returns both " + typeName(fn->ret) + " and " + typeName(t));
+            fn->ret = t; return;
+        }
+    }
+};
+
+// Does every path through this statement end in return?
+bool returns(const Node& s) {
+    if (s.k == "return") return true;
+    if (s.k == "block") { for (auto& c : s.kids) if (returns(*c)) return true; return false; }
+    if (s.k == "if") return s.kids.size() == 3 && returns(*s.kids[1]) && returns(*s.kids[2]);
+    return false;
+}
+
+// ---------- x86-64 code generator ----------
+// Every value is 8 bytes and is produced in rax. r15 = library table, r14 = globals.
+struct Gen {
+    std::string c;
+    bool win;
+    int depth = 0;                       // 8-byte pushes beyond the aligned frame
+    std::map<std::string, Func>& funcs;
+    Checker& ck;
+    std::vector<std::pair<size_t, Func*>> fixups;
+    struct Loop { std::vector<size_t> brk, cont; };
+    std::vector<Loop> loops;
+    std::vector<size_t> rets;
+    Gen(bool w, std::map<std::string, Func>& f, Checker& k) : win(w), funcs(f), ck(k) {}
+
+    void b(std::initializer_list<int> l) { for (int x : l) c += (char)x; }
+    void d32(int32_t v) { c.append((const char*)&v, 4); }
+    void imm(uint64_t v) { b({0x48, 0xB8}); c.append((const char*)&v, 8); }
+    void num(double d) { uint64_t v; memcpy(&v, &d, 8); imm(v); }
+    size_t jump(std::initializer_list<int> op) { b(op); d32(0); return c.size() - 4; }
+    size_t jmp() { return jump({0xE9}); }
+    size_t jz() { return jump({0x0F, 0x84}); }
+    size_t jnz() { return jump({0x0F, 0x85}); }
+    void patch(size_t at, size_t to) { int32_t r = (int32_t)(to - at - 4); memcpy(&c[at], &r, 4); }
+    void here(size_t at) { patch(at, c.size()); }
+    void back(size_t to) { size_t a = jmp(); patch(a, to); }
+    void push() { b({0x50}); depth++; }
+    void popRcx() { b({0x59}); depth--; }
+    void truth() { b({0x48, 0xD1, 0xE0}); }                 // ZF set when the number is 0 or -0
+    void load(int slot, bool local) { if (local) { b({0x48, 0x8B, 0x85}); d32(-8 * (slot + 1)); } else { b({0x49, 0x8B, 0x86}); d32(8 * slot); } }
+    void store(int slot, bool local) { if (local) { b({0x48, 0x89, 0x85}); d32(-8 * (slot + 1)); } else { b({0x49, 0x89, 0x86}); d32(8 * slot); } }
+    void xmm() { b({0x66, 0x48, 0x0F, 0x6E, 0xC0, 0x66, 0x48, 0x0F, 0x6E, 0xC9}); }   // xmm0 = rax, xmm1 = rcx
+    void fromXmm() { b({0x66, 0x48, 0x0F, 0x7E, 0xC0}); }
+
+    // Reserve n argument slots, keeping rsp 16-byte aligned at the call.
+    int reserve(int n) { int s = n + ((depth + n) & 1); if (s) { b({0x48, 0x81, 0xEC}); d32(8 * s); depth += s; } return s; }
+    void arg(int i) { b({0x48, 0x89, 0x84, 0x24}); d32(8 * i); }
+    void release(int s) { if (s) { b({0x48, 0x81, 0xC4}); d32(8 * s); depth -= s; } }
+    void finishLib(int index, int slots) {
+        if (win) b({0x48, 0x89, 0xE1, 0x48, 0x83, 0xEC, 0x20});   // rcx = args, shadow space
+        else b({0x48, 0x89, 0xE7});                               // rdi = args
+        b({0x41, 0xFF, 0x97}); d32(8 * index);
+        if (win) b({0x48, 0x83, 0xC4, 0x20});
+        release(slots);
+    }
+    void lib(const char* sym, std::initializer_list<const Node*> nodes) {
+        int s = reserve((int)nodes.size()), i = 0;
+        for (const Node* n : nodes) { expr(*n); arg(i++); }
+        finishLib(rtIndex(sym), s);
+    }
+    void libRax(const char* sym) { push(); int s = reserve(1); b({0x48, 0x8B, 0x84, 0x24}); d32(8 * s); arg(0); finishLib(rtIndex(sym), s); popRcx(); }
+    void toText(char t) {
+        if (t == 'n') libRax("rt_num_text"); else if (t == 'b') libRax("rt_bool_text");
+        else if (t == 'p') libRax("rt_pixel_text"); else if (t == 'i') libRax("rt_image_text");
+    }
+    // rax = left, rcx = right -> call a two-value library function
+    void pair(const char* sym) {
+        b({0x51}); depth++; push();                                   // push right, then left
+        int s = reserve(2);
+        b({0x48, 0x8B, 0x84, 0x24}); d32(8 * s); arg(0);
+        b({0x48, 0x8B, 0x84, 0x24}); d32(8 * s + 8); arg(1);
+        finishLib(rtIndex(sym), s);
+        b({0x48, 0x83, 0xC4, 0x10}); depth -= 2;
+    }
+    void arith(const std::string& o) {          // rax op rcx
+        if (o == "%") { pair("rt_mod"); return; }
+        if (o == "/") {
+            b({0x48, 0x89, 0xCA, 0x48, 0xD1, 0xE2});      // rdx = rcx << 1
+            size_t ok = jnz();
+            int s = reserve(0); finishLib(rtIndex("rt_error_div"), s);
+            here(ok);
+        }
+        xmm();
+        b({0xF2, 0x0F, o == "+" ? 0x58 : o == "-" ? 0x5C : o == "*" ? 0x59 : 0x5E, 0xC1});
+        fromXmm();
+    }
+    void boolFromFlag(int setcc) { b({0x0F, setcc, 0xC0, 0x0F, 0xB6, 0xC0, 0xF2, 0x0F, 0x2A, 0xC0}); fromXmm(); }
+
+    void expr(const Node& e) {
+        if (e.k == "num" || e.k == "bool") { num(e.num); return; }
+        if (e.k == "color") { imm((uint64_t)(uint32_t)e.num); return; }
+        if (e.k == "str") { b({0x49, 0x8B, 0x86}); strRefs.push_back({c.size(), e.slot}); d32(0); return; }
+        if (e.k == "var") {
+            load(e.slot, e.local);
+            if (e.field >= 0) { b({0xB9}); d32(e.field * 8); b({0x48, 0xD3, 0xE8, 0x25}); d32(255); b({0xF2, 0x0F, 0x2A, 0xC0}); fromXmm(); }
+            return;
+        }
+        if (e.k == "neg") { expr(*e.kids[0]); b({0x48, 0x0F, 0xBA, 0xF8, 0x3F}); return; }
+        if (e.k == "not") { expr(*e.kids[0]); truth(); boolFromFlag(0x94); return; }
+        if (e.k == "bin") {
+            const std::string& o = e.s; const Node& l = *e.kids[0]; const Node& r = *e.kids[1];
+            if (o == "and" || o == "or") {
+                expr(l); truth(); size_t skip = o == "and" ? jz() : jnz();
+                expr(r); size_t end = jmp();
+                here(skip); num(o == "or"); here(end); return;
+            }
+            expr(l); if (e.type == 's') toText(l.type); push();
+            expr(r); if (e.type == 's') toText(r.type);
+            b({0x48, 0x89, 0xC1}); b({0x58}); depth--;              // rcx = right, rax = left
+            if (e.type == 's') { pair("rt_concat"); return; }
+            if (o == "==" || o == "!=") {
+                if (l.type == 's') { pair("rt_text_eq"); if (o == "!=") { truth(); boolFromFlag(0x94); } return; }
+                if (l.type == 'n' || l.type == 'b') { xmm(); b({0x66, 0x0F, 0x2E, 0xC1}); }
+                else b({0x48, 0x39, 0xC8});
+                boolFromFlag(o == "==" ? 0x94 : 0x95); return;
+            }
+            if (e.type == 'b') {
+                xmm();
+                if (o == ">" || o == ">=") b({0x66, 0x0F, 0x2E, 0xC1}); else b({0x66, 0x0F, 0x2E, 0xC8});
+                boolFromFlag(o == ">" || o == "<" ? 0x97 : 0x93); return;
+            }
+            arith(o); return;
+        }
+        if (e.k == "call") {
+            Func& f = funcs.at(e.s);
+            int s = reserve((int)e.kids.size());
+            for (size_t i = 0; i < e.kids.size(); i++) { expr(*e.kids[i]); arg((int)i); }
+            fixups.push_back({jump({0xE8}), &f});
+            release(s); return;
+        }
+        if (e.bi == -2) {                                   // show.txt
+            expr(*e.kids[0]); toText(e.kids[0]->type); libRax("rt_print"); return;
+        }
+        if (e.bi <= -100) {                                 // plugin call: bi = -100 - pluginIndex, slot = funcIndex
+            int pidx = -100 - e.bi;
+            int fidx = e.slot;
+            // compute flat index into plugin function table
+            int flat = 0;
+            for (int p = 0; p < pidx; p++) flat += (int)ck.plugins[p].funcs.size();
+            flat += fidx;
+            int base = (int)(sizeof BI / sizeof *BI) + flat;
+            int s = reserve((int)e.kids.size());
+            for (size_t i = 0; i < e.kids.size(); i++) { expr(*e.kids[i]); arg((int)i); }
+            finishLib(base, s);
+            return;
+        }
+        int s = reserve((int)e.kids.size());
+        for (size_t i = 0; i < e.kids.size(); i++) { expr(*e.kids[i]); arg((int)i); }
+        finishLib(e.bi, s);
+    }
+    std::vector<std::pair<size_t, int>> strRefs;
+
+    void markLine(const Node& s) { b({0x49, 0xC7, 0x86}); d32(0); d32((s.file << 24) | std::min(s.line, 0xffffff)); }
+    void loopEnd(size_t contTarget, size_t top) {
+        for (size_t a : loops.back().cont) patch(a, contTarget);
+        back(top);
+        for (size_t a : loops.back().brk) here(a);
+        loops.pop_back();
+    }
+    void stmt(const Node& s) {
+        if (s.k == "block") { for (auto& x : s.kids) stmt(*x); return; }
+        markLine(s);
+        if (s.k == "expr") { expr(*s.kids[0]); return; }
+        if (s.k == "assign") {
+            const Node& v = *s.kids[0];
+            if (v.field >= 0) {
+                int slots = reserve(3);
+                load(v.slot, v.local); arg(0);
+                num(v.field); arg(1);
+                if (s.s == "=") expr(*s.kids[1]);
+                else {
+                    expr(*s.kids[1]); push(); load(v.slot, v.local);
+                    b({0xB9}); d32(v.field * 8); b({0x48, 0xD3, 0xE8, 0x25}); d32(255); b({0xF2, 0x0F, 0x2A, 0xC0}); fromXmm();
+                    popRcx(); arith(s.s.substr(0, 1));
+                }
+                arg(2); finishLib(rtIndex("rt_set_field"), slots); store(v.slot, v.local); return;
+            }
+            expr(*s.kids[1]);
+            if (s.s != "=") {
+                if (v.type == 's') toText(s.kids[1]->type);
+                push(); load(v.slot, v.local); popRcx();
+                if (v.type == 's') pair("rt_concat"); else arith(s.s.substr(0, 1));
+            }
+            store(v.slot, v.local); return;
+        }
+        if (s.k == "if") {
+            expr(*s.kids[0]); truth(); size_t no = jz();
+            stmt(*s.kids[1]);
+            if (s.kids.size() > 2) { size_t end = jmp(); here(no); stmt(*s.kids[2]); here(end); } else here(no);
+            return;
+        }
+        if (s.k == "while") {
+            size_t top = c.size(); markLine(s); expr(*s.kids[0]); truth(); size_t out = jz();
+            loops.push_back({}); stmt(*s.kids[1]); loopEnd(top, top); here(out); return;
+        }
+        if (s.k == "game") {
+            size_t top = c.size(); markLine(s); int sl = reserve(0); finishLib(rtIndex("rt_game_running"), sl); truth(); size_t out = jz();
+            loops.push_back({}); stmt(*s.kids[0]); loopEnd(top, top); here(out); return;
+        }
+        if (s.k == "times" || s.k == "each") {
+            bool each = s.k == "each"; int i = s.slot, end = s.slot + 1;
+            if (each) { expr(*s.kids[1]); store(i, s.local); expr(*s.kids[2]); store(end, s.local); }
+            else { num(0); store(i, s.local); expr(*s.kids[0]); store(end, s.local); }
+            size_t top = c.size();
+            load(end, s.local); push(); load(i, s.local); popRcx(); xmm();
+            b({0x66, 0x0F, 0x2E, 0xC8});                      // end vs i
+            size_t out = jump({0x0F, 0x86});                  // jbe: stop when i >= end
+            if (each) { load(i, s.local); store(s.kids[0]->slot, s.kids[0]->local); }
+            loops.push_back({}); stmt(*s.kids[each ? 3 : 1]);
+            size_t cont = c.size();
+            num(1); b({0x48, 0x89, 0xC1}); load(i, s.local); arith("+"); store(i, s.local);
+            loopEnd(cont, top); here(out); return;
+        }
+        if (s.k == "break") { loops.back().brk.push_back(jmp()); return; }
+        if (s.k == "continue") { loops.back().cont.push_back(jmp()); return; }
+        if (s.k == "return") { if (!s.kids.empty()) expr(*s.kids[0]); rets.push_back(jmp()); return; }
+    }
+    void prologue(int nlocals) {
+        b({0x55, 0x48, 0x89, 0xE5});                                   // push rbp; mov rbp, rsp
+        int bytes = ((nlocals * 8 + 15) / 16) * 16;
+        for (int left = bytes; left > 0; left -= 4096) {               // touch each page (needed on Windows)
+            b({0x48, 0x81, 0xEC}); d32(std::min(left, 4096)); b({0x48, 0x85, 0x24, 0x24});
+        }
+        if (bytes) {                                     // zero the locals with rep stosq
+            b({0x31, 0xC0, 0x48, 0x89, 0xE7, 0xB9}); d32(bytes / 8); b({0xFC, 0xF3, 0x48, 0xAB});
+        }
+    }
+    void function(Func& f) {
+        f.offset = c.size(); rets.clear(); depth = 0;
+        if (win) b({0x57, 0x57});                                     // rdi is callee-saved on Windows
+        int shift = win ? 16 : 0;
+        prologue(f.nlocals);
+        b({0x49, 0xFF, 0x86}); d32(8);                                 // ++call depth
+        b({0x49, 0x81, 0xBE}); d32(8); d32(5000);
+        size_t ok = jump({0x0F, 0x8E});
+        int s = reserve(0); finishLib(rtIndex("rt_error_depth"), s);
+        here(ok);
+        for (size_t i = 0; i < f.params.size(); i++) { b({0x48, 0x8B, 0x85}); d32(16 + shift + 8 * (int)i); store((int)i, true); }
+        stmt(*f.body);
+        b({0x31, 0xC0});                                               // fell off the end: zero
+        for (size_t a : rets) here(a);
+        b({0x49, 0xFF, 0x8E}); d32(8);
+        b({0x48, 0x89, 0xEC, 0x5D});
+        if (win) b({0x5F, 0x5F});
+        b({0xC3});
+    }
+};
+}  // namespace
+
+Program compileFile(const std::string& path, bool windows) {
+    FILES.clear();
+    std::map<std::string, Func> funcs; std::set<std::string> used; std::vector<Plugin> pendingPlugins;
+    Node main; main.k = "block";
+    Parser p(funcs, used, pendingPlugins); p.parseFile(path, main);
+    // merge plugin declarations by library path
+    std::vector<Plugin> plugins;
+    for (auto& pl : pendingPlugins) {
+        Plugin* dst = nullptr;
+        for (auto& e : plugins) if (e.lib == pl.lib) { dst = &e; break; }
+        if (!dst) { plugins.push_back(Plugin{pl.lib,{}}); dst = &plugins.back(); }
+        for (auto& fn : pl.funcs) {
+            for (auto& ex : dst->funcs) if (ex.name == fn.name) err(0, 1, "plugin function " + fn.name + " is declared twice");
+            dst->funcs.push_back(fn);
+        }
+    }
+    Checker ck{funcs, {}, nullptr, nullptr, 2, 0, false, {}, plugins};
+    ck.stmt(main);
+    for (auto& [n, f] : funcs) ck.function(f);
+    for (auto& [n, f] : funcs) if (f.ret != 'v' && !returns(*f.body)) err(f.file, f.line, "fn." + n + " does not return a value on every path");
+
+    Gen g(windows, funcs, ck);
+    // entry(table, globals): save callee-saved registers, set up r15/r14, run top level
+    g.b({0x41, 0x57, 0x41, 0x56, 0x57, 0x53});                        // push r15, r14, rdi, rbx
+    if (windows) g.b({0x49, 0x89, 0xCF, 0x49, 0x89, 0xD6}); else g.b({0x49, 0x89, 0xFF, 0x49, 0x89, 0xF6});
+    g.b({0x55, 0x48, 0x89, 0xE5});                                    // rsp is now 16-byte aligned
+    g.stmt(main);
+    g.b({0x48, 0x89, 0xEC, 0x5D, 0x5B, 0x5F, 0x41, 0x5E, 0x41, 0x5F, 0xC3});
+    for (auto& [n, f] : funcs) g.function(f);
+    for (auto& [at, f] : g.fixups) g.patch(at, f->offset);
+    for (auto& [at, idx] : g.strRefs) { int32_t off = 8 * (ck.nglobals + idx); memcpy(&g.c[at], &off, 4); }
+
+    Program out;
+    out.code = std::move(g.c); out.globals = ck.nglobals; out.strings = ck.strings; out.files = FILES; out.plugins = plugins; out.usesWindow = ck.usesWindow;
+    return out;
+}

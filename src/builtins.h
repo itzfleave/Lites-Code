@@ -1,0 +1,50 @@
+// Every library call Lites knows. X(lites name, C function, argument types, result type)
+// Types: n number, b bool, s text, i image, p color/pixel, v nothing
+#define BUILTINS(X) \
+ X("", rt_error_div, "", 'v') X("", rt_error_depth, "", 'v') X("", rt_mod, "nn", 'n') \
+ X("", rt_num_text, "n", 's') X("", rt_bool_text, "b", 's') X("", rt_pixel_text, "p", 's') X("", rt_image_text, "i", 's') \
+ X("", rt_concat, "ss", 's') X("", rt_text_eq, "ss", 'b') X("", rt_print, "s", 'v') \
+ X("", rt_game_running, "", 'b') X("", rt_field, "pn", 'n') X("", rt_set_field, "pnn", 'p') \
+ X("color.rgb", rt_rgb, "nnn", 'p') X("color.rgba", rt_rgba, "nnnn", 'p') \
+ X("image.load", rt_image_load, "s", 'i') X("image.save", rt_image_save, "is", 'v') \
+ X("image.create", rt_image_create, "nn", 'i') X("canvas.create", rt_image_create, "nn", 'i') \
+ X("image.free", rt_image_free, "i", 'v') X("image.copy", rt_image_copy, "i", 'i') \
+ X("image.width", rt_image_width, "i", 'n') X("image.height", rt_image_height, "i", 'n') \
+ X("image.pixel.get", rt_pixel_get, "inn", 'p') X("image.pixel.set", rt_pixel_set, "innp", 'v') \
+ X("image.channel.get", rt_channel_get, "inns", 'n') X("image.channel.set", rt_channel_set, "innsn", 'v') \
+ X("image.crop", rt_crop, "innnn", 'i') X("image.resize", rt_resize, "inn", 'i') \
+ X("image.rotate", rt_rotate, "in", 'i') X("image.flip", rt_flip, "is", 'i') \
+ X("image.filter.grayscale", rt_gray, "i", 'i') X("image.filter.invert", rt_invert, "i", 'i') \
+ X("image.filter.sepia", rt_sepia, "i", 'i') X("image.filter.blur", rt_blur, "in", 'i') \
+ X("image.filter.edge", rt_edge, "i", 'i') X("image.filter.brightness", rt_brightness, "in", 'i') \
+ X("image.filter.apply", rt_apply, "is", 'v') \
+ X("image.compare", rt_compare, "ii", 'n') X("image.difference", rt_difference, "ii", 'i') \
+ X("canvas.clear", rt_clear, "ip", 'v') X("canvas.present", rt_present, "i", 'v') \
+ X("draw.rect", rt_rect, "innnnp", 'v') X("draw.circle", rt_circle, "innnp", 'v') \
+ X("draw.line", rt_line, "innnnp", 'v') X("draw.image", rt_draw_image, "iinn", 'v') \
+ X("draw.text", rt_text, "isnn", 'v') X("draw.text", rt_text_color, "isnnp", 'v') \
+ X("game.create", rt_game_create, "s", 'v') X("game.quit", rt_quit, "", 'v') X("game.delta", rt_delta, "", 'n') \
+ X("window.create", rt_window_create, "snn", 'v') X("window.update", rt_window_update, "", 'v') \
+ X("input.update", rt_input_update, "", 'v') X("input.key", rt_key, "s", 'b') \
+ X("input.mouse.x", rt_mouse_x, "", 'n') X("input.mouse.y", rt_mouse_y, "", 'n') X("input.mouse.down", rt_mouse_down, "", 'b') \
+ X("input.read", rt_read, "s", 's') \
+ X("math.sqrt", rt_sqrt, "n", 'n') X("math.abs", rt_abs, "n", 'n') X("math.floor", rt_floor, "n", 'n') \
+ X("math.sin", rt_sin, "n", 'n') X("math.cos", rt_cos, "n", 'n') X("math.min", rt_min, "nn", 'n') X("math.max", rt_max, "nn", 'n') \
+ X("math.random", rt_random, "nn", 'n') X("math.seed", rt_seed, "n", 'v') \
+ X("math.round", rt_roundn, "n", 'n') X("math.ceil", rt_ceil, "n", 'n') X("math.clamp", rt_clamp, "nnn", 'n') \
+ X("math.sign", rt_sign, "n", 'n') X("math.lerp", rt_lerp, "nnn", 'n') X("math.log", rt_log, "n", 'n') \
+ X("math.tan", rt_tan, "n", 'n') X("math.atan2", rt_atan2, "nn", 'n') X("math.pi", rt_pi, "", 'n') \
+ X("text.length", rt_length, "s", 'n') X("text.number", rt_to_number, "s", 'n') \
+ X("text.upper", rt_upper, "s", 's') X("text.lower", rt_lower, "s", 's') X("text.trim", rt_trim, "s", 's') \
+ X("text.contains", rt_contains, "ss", 'b') X("text.starts", rt_starts, "ss", 'b') X("text.ends", rt_ends, "ss", 'b') \
+ X("text.replace", rt_replace, "sss", 's') X("text.at", rt_text_at, "sn", 's') X("text.index", rt_index, "ss", 'n') \
+ X("text.repeat", rt_repeat, "sn", 's') X("text.from", rt_num_text, "n", 's') X("text.bool", rt_bool_text, "b", 's') \
+ X("time.now", rt_now, "", 'n') X("time.sleep", rt_sleep, "n", 'v') X("time.millis", rt_millis, "", 'n') \
+ X("folder", rt_folder, "s", 's') X("file.read", rt_file_read, "s", 's') X("file.write", rt_file_write, "ss", 'v') X("file.exists", rt_file_exists, "s", 'b') \
+ X("file.append", rt_file_append, "ss", 'v') X("file.delete", rt_file_delete, "s", 'v') X("file.size", rt_file_size, "s", 'n') \
+ X("system.env", rt_env, "s", 's') \
+ X("sound.tone", rt_sound_tone, "nn", 'v') X("sound.play", rt_sound_play, "s", 'v') \
+ X("draw.round_rect", rt_round, "innnnnp", 'v') X("draw.text", rt_text_big, "isnnpn", 'v') \
+ X("input.pressed", rt_pressed, "s", 'b') X("input.mouse.clicked", rt_clicked, "", 'b') X("window.fullscreen", rt_fullscreen, "", 'v') \
+ X("math.pow", rt_pow, "nn", 'n') X("text.slice", rt_slice, "snn", 's') \
+ X("test.expect", rt_expect, "bs", 'v')

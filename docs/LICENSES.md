@@ -1,0 +1,2 @@
+- stb_image, stb_image_write (Sean Barrett): public domain / MIT, see the headers.
+- Text font: bitmap rendered from DejaVu Sans Mono (Bitstream Vera / DejaVu license, https://dejavu-fonts.github.io/License.html).

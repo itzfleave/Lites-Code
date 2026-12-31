@@ -36,3 +36,11 @@ else
     var.choice = 3
 end
 test.expect(var.choice == 2, "if and else-if blocks work")
+
+
+if math.abs(var.level - 2) = 0
+    var.function_condition = true
+else
+    var.function_condition = false
+end
+test.expect(var.function_condition, "if conditions can contain function calls")

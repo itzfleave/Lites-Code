@@ -119,7 +119,7 @@ inline std::string normalizeSimpleSyntax(const std::string& source) {
             const std::string condition = trimSimple(clean.substr(5));
             emit(indent + "loop.while (" + equalitySimple(condition) + ") {");
             blocks.push_back("while");
-        } else if (startsWordSimple(clean, "if") && clean.find('(') == std::string::npos && clean.find('{') == std::string::npos) {
+        } else if (startsWordSimple(clean, "if") && clean.find('{') == std::string::npos) {
             const std::string condition = trimSimple(clean.substr(2));
             emit(indent + "if (" + equalitySimple(condition) + ") {");
             blocks.push_back("if");

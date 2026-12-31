@@ -732,6 +732,29 @@ F(rt_bit_not) { return bitResult(~bitArgument(a[0])); }
 F(rt_bit_shift_left) { return bitResult((int64_t)((uint64_t)bitArgument(a[0])<<bitShift(a[1]))); }
 F(rt_bit_shift_right) { return bitResult(bitArgument(a[0])>>bitShift(a[1])); }
 F(rt_bit_test) { return B((bitArgument(a[0])&bitArgument(a[1]))!=0); }
+F(rt_list_text) {
+    const LitesList& list = getList(a[0]);
+    std::string out = "[";
+    for (size_t i = 0; i < list.values.size(); ++i) {
+        if (i) out += ", ";
+        u64 value = list.values[i];
+        if (list.type == 'n') {
+            char number[64]; double d = N(value);
+            if (d == std::floor(d) && std::fabs(d) < 1e15) std::snprintf(number, sizeof number, "%.0f", d);
+            else std::snprintf(number, sizeof number, "%.10g", d);
+            out += number;
+        } else if (list.type == 's') {
+            out.push_back('"');
+            for (char c : S(value)) { if (c == '\\' || c == '"') out.push_back('\\'); if (c == '\n') out += "\\n"; else out.push_back(c); }
+            out.push_back('"');
+        } else {
+            fail("cannot display this list value type");
+        }
+        if (out.size() > (1u << 26)) fail("list display text is longer than 64 MB");
+    }
+    out += "]";
+    return T(out);
+}
 F(rt_expect) { if (N(a[0]) == 0) fail("expectation failed: %s", S(a[1]).c_str()); return 0; }
 
 typedef u64 (*Fn)(const u64*);

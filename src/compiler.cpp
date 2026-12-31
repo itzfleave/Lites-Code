@@ -621,7 +621,7 @@ struct Gen {
     void libRax(const char* sym) { push(); int s = reserve(1); b({0x48, 0x8B, 0x84, 0x24}); d32(8 * s); arg(0); finishLib(rtIndex(sym), s); popRcx(); }
     void toText(char t) {
         if (t == 'n') libRax("rt_num_text"); else if (t == 'b') libRax("rt_bool_text");
-        else if (t == 'p') libRax("rt_pixel_text"); else if (t == 'i') libRax("rt_image_text");
+        else if (t == 'p') libRax("rt_pixel_text"); else if (t == 'i') libRax("rt_image_text"); else if (t == 'l') libRax("rt_list_text");
     }
     // rax = left, rcx = right -> call a two-value library function
     void pair(const char* sym) {

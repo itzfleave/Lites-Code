@@ -61,6 +61,8 @@ inline bool isBareNameSimple(const std::string& value) {
 inline std::string normalizeSimpleSyntax(const std::string& source) {
     std::string output;
     std::vector<std::string> blocks;
+    std::vector<std::string> matchExpressions;
+    std::vector<bool> matchFirst;
     std::size_t start = 0;
     if (source.compare(0, 3, "\xEF\xBB\xBF") == 0) {
         output.assign(source, 0, 3);
@@ -96,7 +98,13 @@ inline std::string normalizeSimpleSyntax(const std::string& source) {
             output += '\n';
         } else if (clean == "end" && !blocks.empty()) {
             emit(indent + "}");
-            blocks.pop_back();
+            if (blocks.back() == "match") {
+                blocks.pop_back();
+                matchExpressions.pop_back();
+                matchFirst.pop_back();
+            } else {
+                blocks.pop_back();
+            }
         } else if (startsWordSimple(clean, "else when")) {
             const std::string condition = trimSimple(clean.substr(9));
             emit(indent + "else when " + equalitySimple(condition) + " do");
@@ -111,6 +119,28 @@ inline std::string normalizeSimpleSyntax(const std::string& source) {
             const std::string condition = trimSimple(clean.substr(4));
             emit(indent + "{when " + equalitySimple(condition) + " do");
             blocks.push_back("when");
+        } else if (startsWordSimple(clean, "match")) {
+            const std::string expression = trimSimple(clean.substr(5));
+            if (!expression.empty()) {
+                // A false first branch lets case clauses become one native if/else chain.
+                emit(indent + "if (false) {");
+                blocks.push_back("match");
+                matchExpressions.push_back(expression);
+                matchFirst.push_back(true);
+            } else {
+                emit(original);
+            }
+        } else if (startsWordSimple(clean, "case") && !blocks.empty() && blocks.back() == "match") {
+            const std::string value = trimSimple(clean.substr(4));
+            if (!value.empty()) {
+                emit(indent + "} else if (" + matchExpressions.back() + " == " + value + ") {");
+                matchFirst.back() = false;
+            } else {
+                emit(original);
+            }
+        } else if (clean == "default" && !blocks.empty() && blocks.back() == "match") {
+            emit(indent + "} else {");
+            matchFirst.back() = false;
         } else if (startsWordSimple(clean, "for")) {
             // Readable range loop: for var.i in range (start, end)
             const std::string specification = trimSimple(clean.substr(3));

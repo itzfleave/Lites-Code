@@ -144,7 +144,7 @@ Create a dynamic homogeneous list. Choose number or text operations to match its
     list.push.text(var.names, "Alex")
     show list.get.text(var.names, 0)
 
-Operations include create, length, push, insert, get, set, pop, remove and clear. Lists contain either numbers or text, not both. Indexes start at 0. Invalid indexes and empty pops report runtime errors.
+Operations include create, length, push, insert, get, set, pop, remove and clear. Lists contain one value type per list (numbers or text in this release). They can be printed and joined to text. Indexes start at 0. Invalid indexes and empty pops report runtime errors.
 
 ## 9. Bitwise operations
 
@@ -154,7 +154,22 @@ Operations include create, length, push, insert, get, set, pop, remove and clear
 
 Available operations are bit.and, bit.or, bit.xor, bit.not, bit.shift_left, bit.shift_right and bit.test. They accept exact whole numbers in the safe integer range of the number representation.
 
-## 10. Text, time, files and system access
+## 10. Match statements
+
+Use match/case/default for a readable selection between values:
+
+    match var.command
+        case "start"
+            show "Starting"
+        case "stop"
+            show "Stopping"
+        default
+            show "Unknown command"
+    end
+
+Each case compares the match value with ==. Only the first matching case runs; default runs when no case matches.
+
+## 11. Text, time, files and system access
 
 Text: text.length, text.number, text.upper, text.lower, text.trim, text.contains, text.replace, text.slice, text.at, text.index, text.repeat, text.from and text.bool.
 
@@ -166,7 +181,7 @@ System: system.env.
 
 Most library functions use parentheses because they can take one or more values.
 
-## 11. Images and pixels
+## 12. Images and pixels
 
     var.picture = image.load("picture.png")
     var.width = image.width(var.picture)
@@ -179,7 +194,7 @@ Available operations include image creation, copy, free, save, pixel and channel
 
 Pixel operations currently run on the CPU. GPU processing and parallel image loops are not implemented yet.
 
-## 12. Basic 2D drawing and input
+## 13. Basic 2D drawing and input
 
 The current runtime includes basic window and canvas operations:
 
@@ -192,7 +207,7 @@ The current runtime includes basic window and canvas operations:
 
 This is a basic 2D foundation, not a complete game engine. Physics, a full scene system, 3D rendering, GPU rendering and advanced audio are future work.
 
-## 13. Modules and libraries
+## 14. Modules and libraries
 
 Import a local file:
 
@@ -206,7 +221,7 @@ The simple syntax does not require a semicolon. Existing use name; statements st
 
 Libraries normally contain lib.li and lites.pkg. Use lites install, lites list, lites freeze and lites uninstall to manage them. See docs/LIBRARIES.md.
 
-## 14. Native C++ plugins
+## 15. Native C++ plugins
 
 Advanced users can extend Lites with native shared libraries (DLL on Windows or SO on Linux). Plugin declarations keep their explicit block syntax:
 
@@ -216,7 +231,7 @@ Advanced users can extend Lites with native shared libraries (DLL on Windows or 
 
 Native plugins run with the permissions of the program. Install or load only code you trust.
 
-## 15. Comments and compatibility
+## 16. Comments and compatibility
 
 Use // for a comment:
 
@@ -225,6 +240,6 @@ Use // for a comment:
 
 New programs can omit semicolons and braces. when, else, repeat, while, fn. and end are translated by the surface-syntax normalizer into the compiler's existing core grammar. Existing .li programs using braces and semicolons remain supported.
 
-## 16. Current limits
+## 17. Current limits
 
 The current implementation generates x86-64 machine code and has a small runtime. Programs are single-threaded; recursion is limited to 5000 calls. Images must be freed when no longer needed. There is no 3D renderer, video editor, GPU compute, parallel loop system, network stack, advanced UI toolkit, optimizer, debugger or profiler in this release. Those capabilities can be added in later stages without changing the beginner syntax.

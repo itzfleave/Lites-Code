@@ -1,2 +1,3 @@
 # name   source (owner/repo or https address of a .tar.gz)
 hello itzfleave/Lites-Code/hello
+math itzfleave/Lites-Code/math

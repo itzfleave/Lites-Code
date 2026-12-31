@@ -303,3 +303,87 @@ fn.inch_to_cm (var.inch) { return var.inch * 2.54; }
 fn.cm_to_inch (var.cm) { return var.cm / 2.54; }
 fn.kg_to_lb (var.kg) { return var.kg / 0.45359237; }
 fn.lb_to_kg (var.lb) { return var.lb * 0.45359237; }
+
+// ---------- long, readable names (same functions) ----------
+fn.euler_number () { return fn.e (); }
+fn.pi_number () { return fn.pi (); }
+fn.two_pi () { return fn.tau (); }
+fn.golden_ratio () { return fn.phi (); }
+fn.square_root_of_two () { return fn.sqrt2 (); }
+fn.natural_log_of_two () { return fn.ln2 (); }
+fn.natural_log_of_ten () { return fn.ln10 (); }
+fn.subtract (var.a, var.b) { return fn.sub (var.a, var.b); }
+fn.multiply (var.a, var.b) { return fn.mul (var.a, var.b); }
+fn.divide (var.a, var.b) { return fn.div (var.a, var.b); }
+fn.modulo (var.a, var.b) { return fn.mod (var.a, var.b); }
+fn.truncate (var.x) { return fn.trunc (var.x); }
+fn.fractional_part (var.x) { return fn.frac (var.x); }
+fn.round_to_places (var.x, var.places) { return fn.round_to (var.x, var.places); }
+fn.square_root (var.x) { return fn.sqrt (var.x); }
+fn.cube_root (var.x) { return fn.cbrt (var.x); }
+fn.nth_root (var.x, var.n) { return fn.root (var.x, var.n); }
+fn.exponential (var.x) { return fn.exp (var.x); }
+fn.natural_logarithm (var.x) { return fn.ln (var.x); }
+fn.logarithm_base_ten (var.x) { return fn.log10 (var.x); }
+fn.logarithm_base_two (var.x) { return fn.log2 (var.x); }
+fn.logarithm_with_base (var.x, var.base) { return fn.log_base (var.x, var.base); }
+fn.degrees_to_radians (var.degrees) { return fn.rad (var.degrees); }
+fn.radians_to_degrees (var.radians) { return fn.deg (var.radians); }
+fn.sine_of_degrees (var.x) { return fn.sin_deg (var.x); }
+fn.cosine_of_degrees (var.x) { return fn.cos_deg (var.x); }
+fn.tangent_of_degrees (var.x) { return fn.tan_deg (var.x); }
+fn.cotangent (var.x) { return fn.cot (var.x); }
+fn.secant (var.x) { return fn.sec (var.x); }
+fn.cosecant (var.x) { return fn.csc (var.x); }
+fn.inverse_sine (var.x) { return fn.asin (var.x); }
+fn.inverse_cosine (var.x) { return fn.acos (var.x); }
+fn.inverse_tangent (var.x) { return fn.atan (var.x); }
+fn.inverse_cotangent (var.x) { return fn.acot (var.x); }
+fn.hyperbolic_sine (var.x) { return fn.sinh (var.x); }
+fn.hyperbolic_cosine (var.x) { return fn.cosh (var.x); }
+fn.hyperbolic_tangent (var.x) { return fn.tanh (var.x); }
+fn.inverse_hyperbolic_sine (var.x) { return fn.asinh (var.x); }
+fn.inverse_hyperbolic_cosine (var.x) { return fn.acosh (var.x); }
+fn.inverse_hyperbolic_tangent (var.x) { return fn.atanh (var.x); }
+fn.greatest_common_divisor (var.a, var.b) { return fn.gcd (var.a, var.b); }
+fn.least_common_multiple (var.a, var.b) { return fn.lcm (var.a, var.b); }
+fn.modular_power (var.base, var.exponent, var.modulus) { return fn.pow_mod (var.base, var.exponent, var.modulus); }
+fn.prime_number_at (var.n) { return fn.nth_prime (var.n); }
+fn.euler_totient (var.n) { return fn.totient (var.n); }
+fn.number_of_permutations (var.n, var.r) { return fn.permutations (var.n, var.r); }
+fn.number_of_combinations (var.n, var.r) { return fn.combinations (var.n, var.r); }
+fn.determinant_2x2 (var.a, var.b, var.c, var.d) { return fn.det2 (var.a, var.b, var.c, var.d); }
+fn.determinant_3x3 (var.a, var.b, var.c, var.d, var.e, var.f, var.g, var.h, var.i) { return fn.det3 (var.a, var.b, var.c, var.d, var.e, var.f, var.g, var.h, var.i); }
+fn.quadratic_polynomial (var.a, var.b, var.c, var.x) { return fn.poly2 (var.a, var.b, var.c, var.x); }
+fn.cubic_polynomial (var.a, var.b, var.c, var.d, var.x) { return fn.poly3 (var.a, var.b, var.c, var.d, var.x); }
+fn.root_mean_square (var.a, var.b) { return fn.rms (var.a, var.b); }
+fn.standard_deviation_of_three (var.a, var.b, var.c) { return fn.stddev3 (var.a, var.b, var.c); }
+fn.variance_of_three (var.a, var.b, var.c) { return fn.variance3 (var.a, var.b, var.c); }
+fn.average_of_three (var.a, var.b, var.c) { return fn.average3 (var.a, var.b, var.c); }
+fn.median_of_three (var.a, var.b, var.c) { return fn.median3 (var.a, var.b, var.c); }
+fn.smallest_of_three (var.a, var.b, var.c) { return fn.min3 (var.a, var.b, var.c); }
+fn.largest_of_three (var.a, var.b, var.c) { return fn.max3 (var.a, var.b, var.c); }
+fn.normal_probability_density (var.x, var.mean, var.sd) { return fn.normal_pdf (var.x, var.mean, var.sd); }
+fn.normal_cumulative_probability (var.x, var.mean, var.sd) { return fn.normal_cdf (var.x, var.mean, var.sd); }
+fn.error_function (var.x) { return fn.erf (var.x); }
+fn.gamma_function (var.x) { return fn.gamma (var.x); }
+fn.logistic_function (var.x) { return fn.sigmoid (var.x); }
+fn.hypotenuse (var.a, var.b) { return fn.hypot (var.a, var.b); }
+fn.triangle_area_from_sides (var.a, var.b, var.c) { return fn.heron (var.a, var.b, var.c); }
+fn.linear_interpolation (var.a, var.b, var.t) { return fn.lerp (var.a, var.b, var.t); }
+fn.inverse_linear_interpolation (var.a, var.b, var.x) { return fn.inverse_lerp (var.a, var.b, var.x); }
+fn.change_range (var.x, var.a, var.b, var.c, var.d) { return fn.remap (var.x, var.a, var.b, var.c, var.d); }
+fn.dot_product (var.x1, var.y1, var.x2, var.y2) { return fn.dot (var.x1, var.y1, var.x2, var.y2); }
+fn.cross_product (var.x1, var.y1, var.x2, var.y2) { return fn.cross (var.x1, var.y1, var.x2, var.y2); }
+fn.celsius_to_fahrenheit (var.c) { return fn.c_to_f (var.c); }
+fn.fahrenheit_to_celsius (var.f) { return fn.f_to_c (var.f); }
+fn.celsius_to_kelvin (var.c) { return fn.c_to_k (var.c); }
+fn.kelvin_to_celsius (var.k) { return fn.k_to_c (var.k); }
+fn.kilometers_to_miles (var.km) { return fn.km_to_miles (var.km); }
+fn.miles_to_kilometers (var.mi) { return fn.miles_to_km (var.mi); }
+fn.meters_to_feet (var.m) { return fn.m_to_feet (var.m); }
+fn.feet_to_meters (var.ft) { return fn.feet_to_m (var.ft); }
+fn.inches_to_centimeters (var.inch) { return fn.inch_to_cm (var.inch); }
+fn.centimeters_to_inches (var.cm) { return fn.cm_to_inch (var.cm); }
+fn.kilograms_to_pounds (var.kg) { return fn.kg_to_lb (var.kg); }
+fn.pounds_to_kilograms (var.lb) { return fn.lb_to_kg (var.lb); }

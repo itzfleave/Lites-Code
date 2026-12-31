@@ -148,6 +148,8 @@ inline std::string normalizeSimpleSyntax(const std::string& source) {
         } else if (startsWordSimple(clean, "return") || clean == "break" || clean == "continue" ||
                    clean.rfind("var.", 0) == 0 || startsWordSimple(clean, "use")) {
             addSemicolon(clean);
+        } else if (clean.find('(') != std::string::npos && !clean.empty() && clean.back() == ')') {
+            addSemicolon(clean);
         } else if (isBareNameSimple(clean)) {
             addSemicolon(clean + " ()");
         } else {

@@ -44,3 +44,36 @@ else
     var.function_condition = false
 end
 test.expect(var.function_condition, "if conditions can contain function calls")
+
+// Range-based for loops use an exclusive end value.
+var.range_sum = 0
+for var.i in range (0, 5)
+    var.range_sum += var.i
+end
+test.expect(var.range_sum == 10, "for range loops work")
+
+// Dynamic homogeneous arrays and lists.
+var.numbers = array.create()
+array.push.number(var.numbers, 12)
+array.push.number(var.numbers, 30)
+test.expect(array.length(var.numbers) == 2, "array length works")
+test.expect(array.get.number(var.numbers, 0) == 12, "array indexing works")
+array.set.number(var.numbers, 1, 42)
+test.expect(array.pop.number(var.numbers) == 42, "array pop works")
+array.insert.number(var.numbers, 0, 7)
+test.expect(array.get.number(var.numbers, 0) == 7, "array insert works")
+array.remove(var.numbers, 0)
+array.clear(var.numbers)
+test.expect(array.length(var.numbers) == 0, "array clear works")
+
+var.words = list.create()
+list.push.text(var.words, "Lites")
+list.push.text(var.words, "works")
+test.expect(list.get.text(var.words, 1) == "works", "text lists work")
+
+// Bit operations use exact integer-valued numbers.
+test.expect(bit.and(7, 3) == 3, "bitwise and works")
+test.expect(bit.or(4, 1) == 5, "bitwise or works")
+test.expect(bit.xor(7, 3) == 4, "bitwise xor works")
+test.expect(bit.shift_left(3, 2) == 12, "bitwise shifts work")
+test.expect(bit.test(10, 2), "bit tests work")

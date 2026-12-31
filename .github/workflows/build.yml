@@ -31,6 +31,7 @@ jobs:
       - name: Test beginner syntax
         run: |
           ./out/lites run tests/simple_syntax.li
+          ./out/lites run tests/math_library.li
           ./out/lites check examples/hello.li
           ./out/lites check examples/basics.li
           ./out/lites check examples/input.li

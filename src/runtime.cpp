@@ -125,6 +125,13 @@ template <class F> static u64 map(u64 id, F f) {
 }
 static int lum(uint32_t p) { return (CH(p, 0) * 299 + CH(p, 1) * 587 + CH(p, 2) * 114) / 1000; }
 
+// ---------- dynamic lists / arrays ----------
+struct LitesList { char type = 0; std::vector<u64> values; };
+static std::vector<LitesList*> listHandles(1, nullptr);
+static LitesList& getList(u64 id) { if (id == 0 || id >= listHandles.size() || !listHandles[id]) fail("this list was never created"); return *listHandles[id]; }
+static u64 newList() { size_t id=listHandles.size();listHandles.push_back(new LitesList());return (u64)id; }
+static void checkListType(LitesList& l,char t) { if(l.type&&l.type!=t)fail("a list cannot mix text and number values");if(!l.type)l.type=t; }
+static size_t listIndex(LitesList& l,u64 v) { double d=N(v);if(!std::isfinite(d)||d<0||d>=(double)l.values.size()||std::floor(d)!=d)fail("list index is outside the list");return (size_t)d; }
 // ---------- window ----------
 static std::string title = "Lites";
 static bool winOpen = false, quitting = false, everOpened = false, usedGameLoop = false, updated = false;
@@ -695,6 +702,36 @@ F(rt_sound_play) {
     for (auto& c : cache) if (c.first == S(a[0])) { playWave(c.second); return 0; }
     cache.push_back({S(a[0]), loadWav(S(a[0]))}); playWave(cache.back().second); return 0;
 }
+// Homogeneous dynamic lists. The compiler checks list handles; runtime checks element type and bounds.
+F(rt_list_create) { return newList(); }
+F(rt_list_length) { return V((double)getList(a[0]).values.size()); }
+static void listPush(u64 id,char t,u64 v) { LitesList& l=getList(id);checkListType(l,t);if(l.values.size()>=10000000)fail("list is too large (limit: 10000000 items)");l.values.push_back(v); }
+static void listInsert(u64 id,u64 iv,char t,u64 v) { LitesList& l=getList(id);checkListType(l,t);double d=N(iv);if(!std::isfinite(d)||d<0||d>(double)l.values.size()||std::floor(d)!=d)fail("insert index is outside the list");if(l.values.size()>=10000000)fail("list is too large (limit: 10000000 items)");l.values.insert(l.values.begin()+(size_t)d,v); }
+static u64 listGet(u64 id,u64 iv,char t) { LitesList& l=getList(id);if(l.type!=t)fail("this list contains a different value type");return l.values[listIndex(l,iv)]; }
+static void listSet(u64 id,u64 iv,char t,u64 v) { LitesList& l=getList(id);if(l.type!=t)fail("this list contains a different value type");l.values[listIndex(l,iv)]=v; }
+F(rt_list_push_number) { listPush(a[0],'n',a[1]);return 0; }
+F(rt_list_push_text) { listPush(a[0],'s',a[1]);return 0; }
+F(rt_list_insert_number) { listInsert(a[0],a[1],'n',a[2]);return 0; }
+F(rt_list_insert_text) { listInsert(a[0],a[1],'s',a[2]);return 0; }
+F(rt_list_get_number) { return listGet(a[0],a[1],'n'); }
+F(rt_list_get_text) { return listGet(a[0],a[1],'s'); }
+F(rt_list_set_number) { listSet(a[0],a[1],'n',a[2]);return 0; }
+F(rt_list_set_text) { listSet(a[0],a[1],'s',a[2]);return 0; }
+F(rt_list_pop_number) { LitesList& l=getList(a[0]);if(l.type!='n')fail("this list does not contain numbers");if(l.values.empty())fail("cannot pop from an empty list");u64 v=l.values.back();l.values.pop_back();return v; }
+F(rt_list_pop_text) { LitesList& l=getList(a[0]);if(l.type!='s')fail("this list does not contain text");if(l.values.empty())fail("cannot pop from an empty list");u64 v=l.values.back();l.values.pop_back();return v; }
+F(rt_list_remove) { LitesList& l=getList(a[0]);size_t i=listIndex(l,a[1]);l.values.erase(l.values.begin()+i);return 0; }
+F(rt_list_clear) { getList(a[0]).values.clear();return 0; }
+// Bit operations use exact integers in the IEEE-754 safe-integer range.
+static int64_t bitArgument(u64 v) { double d=N(v);if(!std::isfinite(d)||std::floor(d)!=d||d< -9007199254740991.0||d>9007199254740991.0)fail("bit operations need exact whole numbers between -9007199254740991 and 9007199254740991");return (int64_t)d; }
+static u64 bitResult(int64_t v) { if(v< -9007199254740991LL||v>9007199254740991LL)fail("bitwise result is outside the exact integer range");return V((double)v); }
+static int bitShift(u64 v) { int64_t n=bitArgument(v);if(n<0||n>52)fail("bit shift must be from 0 to 52");return (int)n; }
+F(rt_bit_and) { return bitResult(bitArgument(a[0])&bitArgument(a[1])); }
+F(rt_bit_or) { return bitResult(bitArgument(a[0])|bitArgument(a[1])); }
+F(rt_bit_xor) { return bitResult(bitArgument(a[0])^bitArgument(a[1])); }
+F(rt_bit_not) { return bitResult(~bitArgument(a[0])); }
+F(rt_bit_shift_left) { return bitResult((int64_t)((uint64_t)bitArgument(a[0])<<bitShift(a[1]))); }
+F(rt_bit_shift_right) { return bitResult(bitArgument(a[0])>>bitShift(a[1])); }
+F(rt_bit_test) { return B((bitArgument(a[0])&bitArgument(a[1]))!=0); }
 F(rt_expect) { if (N(a[0]) == 0) fail("expectation failed: %s", S(a[1]).c_str()); return 0; }
 
 typedef u64 (*Fn)(const u64*);

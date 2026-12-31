@@ -111,6 +111,15 @@ inline std::string normalizeSimpleSyntax(const std::string& source) {
             const std::string condition = trimSimple(clean.substr(4));
             emit(indent + "{when " + equalitySimple(condition) + " do");
             blocks.push_back("when");
+        } else if (startsWordSimple(clean, "for")) {
+            // Readable range loop: for var.i in range (start, end)
+            const std::string specification = trimSimple(clean.substr(3));
+            if (specification.rfind("var.", 0) == 0 && specification.find(" in range") != std::string::npos) {
+                emit(indent + "loop.each (" + specification + ") {");
+                blocks.push_back("for");
+            } else {
+                emit(original);
+            }
         } else if (startsWordSimple(clean, "repeat")) {
             const std::string count = trimSimple(clean.substr(6));
             emit(indent + "loop.times = " + count + " {");

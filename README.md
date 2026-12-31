@@ -74,7 +74,8 @@ You do not need to type semicolons or braces in the new syntax.
 ## What is implemented today
 
 - Variables, numbers, text, booleans, colors and images.
-- Functions, return values, conditions, counted loops, while loops and game loops.
+- Functions, return values, conditions, counted loops, range loops, while loops and game loops.
+- Dynamic homogeneous number/text arrays and bitwise operations.
 - Math, text, time, files, environment access and native C++ plugins.
 - Basic 2D windows, drawing, keyboard and mouse input.
 - Image creation, loading, saving, pixel and channel access, transforms and CPU filters.

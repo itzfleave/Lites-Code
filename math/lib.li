@@ -1,305 +1,780 @@
-// math library for Lites. Use:  use math;   then  show.txt (fn.factorial (5));
+// Lites math library. Import with: use math
+// Example: show factorial(5)
+// Angles are radians unless a function name says deg.
 // Angles are radians unless the name says deg. Variables inside start with math_ so they
 // never overwrite variables of your program.
-
 // ---------- constants ----------
-fn.pi () { return math.pi (); }
-fn.tau () { return 2 * math.pi (); }
-fn.e () { return 2.718281828459045; }
-fn.phi () { return 1.618033988749895; }
-fn.sqrt2 () { return 1.414213562373095; }
-fn.ln2 () { return 0.6931471805599453; }
-fn.ln10 () { return 2.302585092994046; }
-
+fn.pi ()
+    return math.pi ()
+end
+fn.tau ()
+    return 2 * math.pi ()
+end
+fn.e ()
+    return 2.718281828459045
+end
+fn.phi ()
+    return 1.618033988749895
+end
+fn.sqrt2 ()
+    return 1.414213562373095
+end
+fn.ln2 ()
+    return 0.6931471805599453
+end
+fn.ln10 ()
+    return 2.302585092994046
+end
 // ---------- basic arithmetic ----------
-fn.add (var.a, var.b) { return var.a + var.b; }
-fn.sub (var.a, var.b) { return var.a - var.b; }
-fn.mul (var.a, var.b) { return var.a * var.b; }
-fn.div (var.a, var.b) { return var.a / var.b; }
-fn.square (var.x) { return var.x * var.x; }
-fn.cube (var.x) { return var.x * var.x * var.x; }
-fn.reciprocal (var.x) { return 1 / var.x; }
-fn.negate (var.x) { return -var.x; }
-fn.double (var.x) { return 2 * var.x; }
-fn.half (var.x) { return var.x / 2; }
-fn.mod (var.a, var.b) { return var.a - var.b * math.floor (var.a / var.b); }
-fn.quotient (var.a, var.b) { return fn.trunc (var.a / var.b); }
-fn.distance1d (var.a, var.b) { return math.abs (var.a - var.b); }
-
+fn.add (var.a, var.b)
+    return var.a + var.b
+end
+fn.sub (var.a, var.b)
+    return var.a - var.b
+end
+fn.mul (var.a, var.b)
+    return var.a * var.b
+end
+fn.div (var.a, var.b)
+    return var.a / var.b
+end
+fn.square (var.x)
+    return var.x * var.x
+end
+fn.cube (var.x)
+    return var.x * var.x * var.x
+end
+fn.reciprocal (var.x)
+    return 1 / var.x
+end
+fn.negate (var.x)
+    return -var.x
+end
+fn.double (var.x)
+    return 2 * var.x
+end
+fn.half (var.x)
+    return var.x / 2
+end
+fn.mod (var.a, var.b)
+    return var.a - var.b * math.floor (var.a / var.b)
+end
+fn.quotient (var.a, var.b)
+    return fn.trunc (var.a / var.b)
+end
+fn.distance1d (var.a, var.b)
+    return math.abs (var.a - var.b)
+end
 // ---------- rounding ----------
-fn.trunc (var.x) { if (var.x < 0) { return math.ceil (var.x); } return math.floor (var.x); }
-fn.frac (var.x) { return var.x - fn.trunc (var.x); }
-fn.round_to (var.x, var.places) { return math.round (var.x * math.pow (10, var.places)) / math.pow (10, var.places); }
-fn.round_multiple (var.x, var.step) { return math.round (var.x / var.step) * var.step; }
-fn.floor_multiple (var.x, var.step) { return math.floor (var.x / var.step) * var.step; }
-fn.ceil_multiple (var.x, var.step) { return math.ceil (var.x / var.step) * var.step; }
-
+fn.trunc (var.x)
+    when var.x < 0
+        return math.ceil (var.x)
+    end
+    return math.floor (var.x)
+end
+fn.frac (var.x)
+    return var.x - fn.trunc (var.x)
+end
+fn.round_to (var.x, var.places)
+    return math.round (var.x * math.pow (10, var.places)) / math.pow (10, var.places)
+end
+fn.round_multiple (var.x, var.step)
+    return math.round (var.x / var.step) * var.step
+end
+fn.floor_multiple (var.x, var.step)
+    return math.floor (var.x / var.step) * var.step
+end
+fn.ceil_multiple (var.x, var.step)
+    return math.ceil (var.x / var.step) * var.step
+end
 // ---------- comparisons ----------
-fn.is_integer (var.x) { return math.floor (var.x) == var.x; }
-fn.is_even (var.n) { return fn.mod (var.n, 2) == 0; }
-fn.is_odd (var.n) { return fn.mod (var.n, 2) == 1; }
-fn.is_positive (var.x) { return var.x > 0; }
-fn.is_negative (var.x) { return var.x < 0; }
-fn.between (var.x, var.lo, var.hi) { return var.x >= var.lo and var.x <= var.hi; }
-fn.near (var.a, var.b, var.tolerance) { return math.abs (var.a - var.b) <= var.tolerance; }
-fn.wrap (var.x, var.lo, var.hi) { return var.lo + fn.mod (var.x - var.lo, var.hi - var.lo); }
-
+fn.is_integer (var.x)
+    return math.floor (var.x) == var.x
+end
+fn.is_even (var.n)
+    return fn.mod (var.n, 2) == 0
+end
+fn.is_odd (var.n)
+    return fn.mod (var.n, 2) == 1
+end
+fn.is_positive (var.x)
+    return var.x > 0
+end
+fn.is_negative (var.x)
+    return var.x < 0
+end
+fn.between (var.x, var.lo, var.hi)
+    return var.x >= var.lo and var.x <= var.hi
+end
+fn.near (var.a, var.b, var.tolerance)
+    return math.abs (var.a - var.b) <= var.tolerance
+end
+fn.wrap (var.x, var.lo, var.hi)
+    return var.lo + fn.mod (var.x - var.lo, var.hi - var.lo)
+end
 // ---------- powers, roots, logarithms ----------
-fn.sqrt (var.x) { test.expect (var.x >= 0, "sqrt needs a number of 0 or more"); return math.sqrt (var.x); }
-fn.cbrt (var.x) { if (var.x < 0) { return -math.pow (-var.x, 1 / 3); } return math.pow (var.x, 1 / 3); }
-fn.root (var.x, var.n) { return math.pow (var.x, 1 / var.n); }
-fn.exp (var.x) { return math.pow (2.718281828459045, var.x); }
-fn.ln (var.x) { return math.log (var.x); }
-fn.log10 (var.x) { return math.log (var.x) / 2.302585092994046; }
-fn.log2 (var.x) { return math.log (var.x) / 0.6931471805599453; }
-fn.log_base (var.x, var.base) { return math.log (var.x) / math.log (var.base); }
-
+fn.sqrt (var.x)
+    test.expect (var.x >= 0, "sqrt needs a number of 0 or more")
+    return math.sqrt (var.x)
+end
+fn.cbrt (var.x)
+    when var.x < 0
+        return -math.pow (-var.x, 1 / 3)
+    end
+    return math.pow (var.x, 1 / 3)
+end
+fn.root (var.x, var.n)
+    return math.pow (var.x, 1 / var.n)
+end
+fn.exp (var.x)
+    return math.pow (2.718281828459045, var.x)
+end
+fn.ln (var.x)
+    return math.log (var.x)
+end
+fn.log10 (var.x)
+    return math.log (var.x) / 2.302585092994046
+end
+fn.log2 (var.x)
+    return math.log (var.x) / 0.6931471805599453
+end
+fn.log_base (var.x, var.base)
+    return math.log (var.x) / math.log (var.base)
+end
 // ---------- trigonometry ----------
-fn.rad (var.degrees) { return var.degrees * math.pi () / 180; }
-fn.deg (var.radians) { return var.radians * 180 / math.pi (); }
-fn.sin_deg (var.x) { return math.sin (fn.rad (var.x)); }
-fn.cos_deg (var.x) { return math.cos (fn.rad (var.x)); }
-fn.tan_deg (var.x) { return math.tan (fn.rad (var.x)); }
-fn.cot (var.x) { return math.cos (var.x) / math.sin (var.x); }
-fn.sec (var.x) { return 1 / math.cos (var.x); }
-fn.csc (var.x) { return 1 / math.sin (var.x); }
-fn.asin (var.x) { test.expect (math.abs (var.x) <= 1, "asin needs -1 to 1"); return math.atan2 (var.x, math.sqrt (1 - var.x * var.x)); }
-fn.acos (var.x) { test.expect (math.abs (var.x) <= 1, "acos needs -1 to 1"); return math.atan2 (math.sqrt (1 - var.x * var.x), var.x); }
-fn.atan (var.x) { return math.atan2 (var.x, 1); }
-fn.acot (var.x) { return math.atan2 (1, var.x); }
-fn.sinh (var.x) { return (fn.exp (var.x) - fn.exp (-var.x)) / 2; }
-fn.cosh (var.x) { return (fn.exp (var.x) + fn.exp (-var.x)) / 2; }
-fn.tanh (var.x) { return fn.sinh (var.x) / fn.cosh (var.x); }
-fn.asinh (var.x) { return math.log (var.x + math.sqrt (var.x * var.x + 1)); }
-fn.acosh (var.x) { return math.log (var.x + math.sqrt (var.x * var.x - 1)); }
-fn.atanh (var.x) { return math.log ((1 + var.x) / (1 - var.x)) / 2; }
-
+fn.rad (var.degrees)
+    return var.degrees * math.pi () / 180
+end
+fn.deg (var.radians)
+    return var.radians * 180 / math.pi ()
+end
+fn.sin_deg (var.x)
+    return math.sin (fn.rad (var.x))
+end
+fn.cos_deg (var.x)
+    return math.cos (fn.rad (var.x))
+end
+fn.tan_deg (var.x)
+    return math.tan (fn.rad (var.x))
+end
+fn.cot (var.x)
+    return math.cos (var.x) / math.sin (var.x)
+end
+fn.sec (var.x)
+    return 1 / math.cos (var.x)
+end
+fn.csc (var.x)
+    return 1 / math.sin (var.x)
+end
+fn.asin (var.x)
+    test.expect (math.abs (var.x) <= 1, "asin needs -1 to 1")
+    return math.atan2 (var.x, math.sqrt (1 - var.x * var.x))
+end
+fn.acos (var.x)
+    test.expect (math.abs (var.x) <= 1, "acos needs -1 to 1")
+    return math.atan2 (math.sqrt (1 - var.x * var.x), var.x)
+end
+fn.atan (var.x)
+    return math.atan2 (var.x, 1)
+end
+fn.acot (var.x)
+    return math.atan2 (1, var.x)
+end
+fn.sinh (var.x)
+    return (fn.exp (var.x) - fn.exp (-var.x)) / 2
+end
+fn.cosh (var.x)
+    return (fn.exp (var.x) + fn.exp (-var.x)) / 2
+end
+fn.tanh (var.x)
+    return fn.sinh (var.x) / fn.cosh (var.x)
+end
+fn.asinh (var.x)
+    return math.log (var.x + math.sqrt (var.x * var.x + 1))
+end
+fn.acosh (var.x)
+    return math.log (var.x + math.sqrt (var.x * var.x - 1))
+end
+fn.atanh (var.x)
+    return math.log ((1 + var.x) / (1 - var.x)) / 2
+end
 // ---------- number theory (whole numbers) ----------
-fn.whole (var.n) { test.expect (math.floor (var.n) == var.n and var.n >= 0 and var.n <= 1000000000000, "this needs a whole number from 0 to 1000000000000"); return var.n; }
-fn.gcd (var.a, var.b) {
-    var.math_a = math.abs (var.a);
-    var.math_b = math.abs (var.b);
-    loop.while (var.math_b > 0) { var.math_t = var.math_a % var.math_b; var.math_a = var.math_b; var.math_b = var.math_t; }
-    return var.math_a;
-}
-fn.lcm (var.a, var.b) { if (var.a == 0 or var.b == 0) { return 0; } return math.abs (var.a / fn.gcd (var.a, var.b) * var.b); }
-fn.is_coprime (var.a, var.b) { return fn.gcd (var.a, var.b) == 1; }
-fn.is_prime (var.n) {
-    if (var.n < 2 or math.floor (var.n) != var.n) { return false; }
-    if (var.n < 4) { return true; }
-    if (var.n % 2 == 0 or var.n % 3 == 0) { return false; }
-    var.math_d = 5;
-    loop.while (var.math_d * var.math_d <= var.n) {
-        if (var.n % var.math_d == 0 or var.n % (var.math_d + 2) == 0) { return false; }
-        var.math_d += 6;
-    }
-    return true;
-}
-fn.next_prime (var.n) { var.math_p = math.max (2, math.floor (var.n) + 1); loop.while (not fn.is_prime (var.math_p)) { var.math_p += 1; } return var.math_p; }
-fn.nth_prime (var.n) {
-    test.expect (var.n >= 1 and var.n <= 100000, "nth_prime needs 1 to 100000");
-    var.math_q = 2;
-    loop.each (var.math_k in range (1, var.n)) { var.math_q = fn.next_prime (var.math_q); }
-    return var.math_q;
-}
-fn.count_primes (var.limit) { var.math_c = 0; loop.each (var.math_j in range (2, var.limit + 1)) { if (fn.is_prime (var.math_j)) { var.math_c += 1; } } return var.math_c; }
-fn.smallest_factor (var.n) {
-    test.expect (var.n >= 2, "smallest_factor needs 2 or more");
-    var.math_f = 2;
-    loop.while (var.math_f * var.math_f <= var.n) { if (var.n % var.math_f == 0) { return var.math_f; } var.math_f += 1; }
-    return var.n;
-}
-fn.largest_prime_factor (var.n) {
-    test.expect (var.n >= 2, "largest_prime_factor needs 2 or more");
-    var.math_r = var.n;
-    loop.while (not fn.is_prime (var.math_r)) { var.math_r = var.math_r / fn.smallest_factor (var.math_r); }
-    return var.math_r;
-}
-fn.count_divisors (var.n) {
-    test.expect (fn.whole (var.n) >= 1, "needs 1 or more");
-    var.math_c = 0; var.math_d = 1;
-    loop.while (var.math_d * var.math_d <= var.n) {
-        if (var.n % var.math_d == 0) { if (var.math_d * var.math_d == var.n) { var.math_c += 1; } else { var.math_c += 2; } }
-        var.math_d += 1;
-    }
-    return var.math_c;
-}
-fn.sum_divisors (var.n) {
-    test.expect (fn.whole (var.n) >= 1, "needs 1 or more");
-    var.math_s = 0; var.math_d = 1;
-    loop.while (var.math_d * var.math_d <= var.n) {
-        if (var.n % var.math_d == 0) { var.math_s += var.math_d; if (var.math_d * var.math_d != var.n) { var.math_s += var.n / var.math_d; } }
-        var.math_d += 1;
-    }
-    return var.math_s;
-}
-fn.is_perfect (var.n) { return var.n > 1 and fn.sum_divisors (var.n) == 2 * var.n; }
-fn.totient (var.n) {
-    test.expect (fn.whole (var.n) >= 1, "needs 1 or more");
-    var.math_r = var.n; var.math_x = var.n; var.math_p = 2;
-    loop.while (var.math_p * var.math_p <= var.math_x) {
-        if (var.math_x % var.math_p == 0) {
-            loop.while (var.math_x % var.math_p == 0) { var.math_x = var.math_x / var.math_p; }
-            var.math_r -= var.math_r / var.math_p;
-        }
-        var.math_p += 1;
-    }
-    if (var.math_x > 1) { var.math_r -= var.math_r / var.math_x; }
-    return var.math_r;
-}
-fn.digit_count (var.n) { var.math_n = math.floor (math.abs (var.n)); var.math_c = 1; loop.while (var.math_n >= 10) { var.math_n = math.floor (var.math_n / 10); var.math_c += 1; } return var.math_c; }
-fn.digit_sum (var.n) { var.math_n = math.floor (math.abs (var.n)); var.math_s = 0; loop.while (var.math_n > 0) { var.math_s += var.math_n % 10; var.math_n = math.floor (var.math_n / 10); } return var.math_s; }
-fn.reverse_digits (var.n) { var.math_n = math.floor (math.abs (var.n)); var.math_r = 0; loop.while (var.math_n > 0) { var.math_r = var.math_r * 10 + var.math_n % 10; var.math_n = math.floor (var.math_n / 10); } return var.math_r; }
-fn.is_palindrome (var.n) { return var.n >= 0 and fn.reverse_digits (var.n) == var.n; }
-fn.is_square (var.n) { return var.n >= 0 and fn.is_integer (math.sqrt (math.abs (var.n))); }
-fn.is_power_of_two (var.n) { var.math_n = var.n; if (var.math_n < 1) { return false; } loop.while (var.math_n % 2 == 0) { var.math_n = var.math_n / 2; } return var.math_n == 1; }
-fn.collatz_steps (var.n) {
-    test.expect (fn.whole (var.n) >= 1, "needs 1 or more");
-    var.math_n = var.n; var.math_c = 0;
-    loop.while (var.math_n != 1) { if (var.math_n % 2 == 0) { var.math_n = var.math_n / 2; } else { var.math_n = 3 * var.math_n + 1; } var.math_c += 1; }
-    return var.math_c;
-}
-fn.pow_mod (var.base, var.exponent, var.modulus) {
-    test.expect (var.modulus >= 1 and var.modulus <= 90000000, "modulus must be 1 to 90000000");
-    var.math_b = fn.mod (var.base, var.modulus); var.math_x = fn.whole (var.exponent); var.math_r = 1 % var.modulus;
-    loop.while (var.math_x > 0) {
-        if (var.math_x % 2 == 1) { var.math_r = (var.math_r * var.math_b) % var.modulus; }
-        var.math_b = (var.math_b * var.math_b) % var.modulus;
-        var.math_x = math.floor (var.math_x / 2);
-    }
-    return var.math_r;
-}
-
+fn.whole (var.n)
+    test.expect (math.floor (var.n) == var.n and var.n >= 0 and var.n <= 1000000000000, "this needs a whole number from 0 to 1000000000000")
+    return var.n
+end
+fn.gcd (var.a, var.b)
+    var.math_a = math.abs (var.a)
+    var.math_b = math.abs (var.b)
+    while var.math_b > 0
+        var.math_t = var.math_a % var.math_b
+        var.math_a = var.math_b
+        var.math_b = var.math_t
+    end
+    return var.math_a
+end
+fn.lcm (var.a, var.b)
+    when var.a == 0 or var.b == 0
+        return 0
+    end
+    return math.abs (var.a / fn.gcd (var.a, var.b) * var.b)
+end
+fn.is_coprime (var.a, var.b)
+    return fn.gcd (var.a, var.b) == 1
+end
+fn.is_prime (var.n)
+    when var.n < 2 or math.floor (var.n) != var.n
+        return false
+    end
+    when var.n < 4
+        return true
+    end
+    when var.n % 2 == 0 or var.n % 3 == 0
+        return false
+    end
+    var.math_d = 5
+    while var.math_d * var.math_d <= var.n
+        when var.n % var.math_d == 0 or var.n % (var.math_d + 2) == 0
+            return false
+        end
+        var.math_d += 6
+    end
+    return true
+end
+fn.next_prime (var.n)
+    var.math_p = math.max (2, math.floor (var.n) + 1)
+    while not fn.is_prime (var.math_p)
+        var.math_p += 1
+    end
+    return var.math_p
+end
+fn.nth_prime (var.n)
+    test.expect (var.n >= 1 and var.n <= 100000, "nth_prime needs 1 to 100000")
+    var.math_q = 2
+    for var.math_k in range (1, var.n)
+        var.math_q = fn.next_prime (var.math_q)
+    end
+    return var.math_q
+end
+fn.count_primes (var.limit)
+    var.math_c = 0
+    for var.math_j in range (2, var.limit + 1)
+        when fn.is_prime (var.math_j)
+            var.math_c += 1
+        end
+    end
+    return var.math_c
+end
+fn.smallest_factor (var.n)
+    test.expect (var.n >= 2, "smallest_factor needs 2 or more")
+    var.math_f = 2
+    while var.math_f * var.math_f <= var.n
+        when var.n % var.math_f == 0
+            return var.math_f
+        end
+        var.math_f += 1
+    end
+    return var.n
+end
+fn.largest_prime_factor (var.n)
+    test.expect (var.n >= 2, "largest_prime_factor needs 2 or more")
+    var.math_r = var.n
+    while not fn.is_prime (var.math_r)
+        var.math_r = var.math_r / fn.smallest_factor (var.math_r)
+    end
+    return var.math_r
+end
+fn.count_divisors (var.n)
+    test.expect (fn.whole (var.n) >= 1, "needs 1 or more")
+    var.math_c = 0
+    var.math_d = 1
+    while var.math_d * var.math_d <= var.n
+        when var.n % var.math_d == 0
+            when var.math_d * var.math_d == var.n
+                var.math_c += 1
+            else
+                var.math_c += 2
+            end
+        end
+        var.math_d += 1
+    end
+    return var.math_c
+end
+fn.sum_divisors (var.n)
+    test.expect (fn.whole (var.n) >= 1, "needs 1 or more")
+    var.math_s = 0
+    var.math_d = 1
+    while var.math_d * var.math_d <= var.n
+        when var.n % var.math_d == 0
+            var.math_s += var.math_d
+            when var.math_d * var.math_d != var.n
+                var.math_s += var.n / var.math_d
+            end
+        end
+        var.math_d += 1
+    end
+    return var.math_s
+end
+fn.is_perfect (var.n)
+    return var.n > 1 and fn.sum_divisors (var.n) == 2 * var.n
+end
+fn.totient (var.n)
+    test.expect (fn.whole (var.n) >= 1, "needs 1 or more")
+    var.math_r = var.n
+    var.math_x = var.n
+    var.math_p = 2
+    while var.math_p * var.math_p <= var.math_x
+        when var.math_x % var.math_p == 0
+            while var.math_x % var.math_p == 0
+                var.math_x = var.math_x / var.math_p
+            end
+            var.math_r -= var.math_r / var.math_p
+        end
+        var.math_p += 1
+    end
+    when var.math_x > 1
+        var.math_r -= var.math_r / var.math_x
+    end
+    return var.math_r
+end
+fn.digit_count (var.n)
+    var.math_n = math.floor (math.abs (var.n))
+    var.math_c = 1
+    while var.math_n >= 10
+        var.math_n = math.floor (var.math_n / 10)
+        var.math_c += 1
+    end
+    return var.math_c
+end
+fn.digit_sum (var.n)
+    var.math_n = math.floor (math.abs (var.n))
+    var.math_s = 0
+    while var.math_n > 0
+        var.math_s += var.math_n % 10
+        var.math_n = math.floor (var.math_n / 10)
+    end
+    return var.math_s
+end
+fn.reverse_digits (var.n)
+    var.math_n = math.floor (math.abs (var.n))
+    var.math_r = 0
+    while var.math_n > 0
+        var.math_r = var.math_r * 10 + var.math_n % 10
+        var.math_n = math.floor (var.math_n / 10)
+    end
+    return var.math_r
+end
+fn.is_palindrome (var.n)
+    return var.n >= 0 and fn.reverse_digits (var.n) == var.n
+end
+fn.is_square (var.n)
+    return var.n >= 0 and fn.is_integer (math.sqrt (math.abs (var.n)))
+end
+fn.is_power_of_two (var.n)
+    var.math_n = var.n
+    when var.math_n < 1
+        return false
+    end
+    while var.math_n % 2 == 0
+        var.math_n = var.math_n / 2
+    end
+    return var.math_n == 1
+end
+fn.collatz_steps (var.n)
+    test.expect (fn.whole (var.n) >= 1, "needs 1 or more")
+    var.math_n = var.n
+    var.math_c = 0
+    while var.math_n != 1
+        when var.math_n % 2 == 0
+            var.math_n = var.math_n / 2
+        else
+            var.math_n = 3 * var.math_n + 1
+        end
+        var.math_c += 1
+    end
+    return var.math_c
+end
+fn.pow_mod (var.base, var.exponent, var.modulus)
+    test.expect (var.modulus >= 1 and var.modulus <= 90000000, "modulus must be 1 to 90000000")
+    var.math_b = fn.mod (var.base, var.modulus)
+    var.math_x = fn.whole (var.exponent)
+    var.math_r = 1 % var.modulus
+    while var.math_x > 0
+        when var.math_x % 2 == 1
+            var.math_r = (var.math_r * var.math_b) % var.modulus
+        end
+        var.math_b = (var.math_b * var.math_b) % var.modulus
+        var.math_x = math.floor (var.math_x / 2)
+    end
+    return var.math_r
+end
 // ---------- counting and sequences ----------
-fn.factorial (var.n) { test.expect (fn.whole (var.n) <= 170, "factorial needs 0 to 170"); var.math_r = 1; loop.each (var.math_i in range (2, var.n + 1)) { var.math_r = var.math_r * var.math_i; } return var.math_r; }
-fn.permutations (var.n, var.r) { if (var.r > var.n or var.r < 0) { return 0; } var.math_r = 1; loop.each (var.math_i in range (0, var.r)) { var.math_r = var.math_r * (var.n - var.math_i); } return var.math_r; }
-fn.combinations (var.n, var.r) { if (var.r > var.n or var.r < 0) { return 0; } var.math_c = 1; loop.each (var.math_i in range (0, math.min (var.r, var.n - var.r))) { var.math_c = var.math_c * (var.n - var.math_i) / (var.math_i + 1); } return math.round (var.math_c); }
-fn.fibonacci (var.n) { var.math_a = 0; var.math_b = 1; loop.each (var.math_i in range (0, fn.whole (var.n))) { var.math_t = var.math_a + var.math_b; var.math_a = var.math_b; var.math_b = var.math_t; } return var.math_a; }
-fn.lucas (var.n) { var.math_a = 2; var.math_b = 1; loop.each (var.math_i in range (0, fn.whole (var.n))) { var.math_t = var.math_a + var.math_b; var.math_a = var.math_b; var.math_b = var.math_t; } return var.math_a; }
-fn.catalan (var.n) { return fn.combinations (2 * var.n, var.n) / (var.n + 1); }
-fn.triangular (var.n) { return var.n * (var.n + 1) / 2; }
-fn.sum_to (var.n) { return fn.triangular (var.n); }
-fn.sum_squares (var.n) { return var.n * (var.n + 1) * (2 * var.n + 1) / 6; }
-fn.sum_cubes (var.n) { return fn.square (fn.triangular (var.n)); }
-fn.arithmetic_term (var.first, var.step, var.n) { return var.first + (var.n - 1) * var.step; }
-fn.arithmetic_sum (var.first, var.step, var.n) { return var.n * (2 * var.first + (var.n - 1) * var.step) / 2; }
-fn.geometric_term (var.first, var.ratio, var.n) { return var.first * math.pow (var.ratio, var.n - 1); }
-fn.geometric_sum (var.first, var.ratio, var.n) { if (var.ratio == 1) { return var.first * var.n; } return var.first * (1 - math.pow (var.ratio, var.n)) / (1 - var.ratio); }
-fn.harmonic (var.n) { var.math_s = 0; loop.each (var.math_i in range (1, var.n + 1)) { var.math_s += 1 / var.math_i; } return var.math_s; }
-
+fn.factorial (var.n)
+    test.expect (fn.whole (var.n) <= 170, "factorial needs 0 to 170")
+    var.math_r = 1
+    for var.math_i in range (2, var.n + 1)
+        var.math_r = var.math_r * var.math_i
+    end
+    return var.math_r
+end
+fn.permutations (var.n, var.r)
+    when var.r > var.n or var.r < 0
+        return 0
+    end
+    var.math_r = 1
+    for var.math_i in range (0, var.r)
+        var.math_r = var.math_r * (var.n - var.math_i)
+    end
+    return var.math_r
+end
+fn.combinations (var.n, var.r)
+    when var.r > var.n or var.r < 0
+        return 0
+    end
+    var.math_c = 1
+    for var.math_i in range (0, math.min (var.r, var.n - var.r))
+        var.math_c = var.math_c * (var.n - var.math_i) / (var.math_i + 1)
+    end
+    return math.round (var.math_c)
+end
+fn.fibonacci (var.n)
+    var.math_a = 0
+    var.math_b = 1
+    for var.math_i in range (0, fn.whole (var.n))
+        var.math_t = var.math_a + var.math_b
+        var.math_a = var.math_b
+        var.math_b = var.math_t
+    end
+    return var.math_a
+end
+fn.lucas (var.n)
+    var.math_a = 2
+    var.math_b = 1
+    for var.math_i in range (0, fn.whole (var.n))
+        var.math_t = var.math_a + var.math_b
+        var.math_a = var.math_b
+        var.math_b = var.math_t
+    end
+    return var.math_a
+end
+fn.catalan (var.n)
+    return fn.combinations (2 * var.n, var.n) / (var.n + 1)
+end
+fn.triangular (var.n)
+    return var.n * (var.n + 1) / 2
+end
+fn.sum_to (var.n)
+    return fn.triangular (var.n)
+end
+fn.sum_squares (var.n)
+    return var.n * (var.n + 1) * (2 * var.n + 1) / 6
+end
+fn.sum_cubes (var.n)
+    return fn.square (fn.triangular (var.n))
+end
+fn.arithmetic_term (var.first, var.step, var.n)
+    return var.first + (var.n - 1) * var.step
+end
+fn.arithmetic_sum (var.first, var.step, var.n)
+    return var.n * (2 * var.first + (var.n - 1) * var.step) / 2
+end
+fn.geometric_term (var.first, var.ratio, var.n)
+    return var.first * math.pow (var.ratio, var.n - 1)
+end
+fn.geometric_sum (var.first, var.ratio, var.n)
+    when var.ratio == 1
+        return var.first * var.n
+    end
+    return var.first * (1 - math.pow (var.ratio, var.n)) / (1 - var.ratio)
+end
+fn.harmonic (var.n)
+    var.math_s = 0
+    for var.math_i in range (1, var.n + 1)
+        var.math_s += 1 / var.math_i
+    end
+    return var.math_s
+end
 // ---------- algebra ----------
-fn.solve_linear (var.a, var.b) { test.expect (var.a != 0, "a must not be 0"); return -var.b / var.a; }
-fn.discriminant (var.a, var.b, var.c) { return var.b * var.b - 4 * var.a * var.c; }
-fn.quadratic_root_count (var.a, var.b, var.c) { var.math_d = fn.discriminant (var.a, var.b, var.c); if (var.math_d > 0) { return 2; } if (var.math_d == 0) { return 1; } return 0; }
-fn.quadratic_root1 (var.a, var.b, var.c) { test.expect (var.a != 0 and fn.discriminant (var.a, var.b, var.c) >= 0, "no real roots"); return (-var.b + math.sqrt (fn.discriminant (var.a, var.b, var.c))) / (2 * var.a); }
-fn.quadratic_root2 (var.a, var.b, var.c) { test.expect (var.a != 0 and fn.discriminant (var.a, var.b, var.c) >= 0, "no real roots"); return (-var.b - math.sqrt (fn.discriminant (var.a, var.b, var.c))) / (2 * var.a); }
-fn.poly2 (var.a, var.b, var.c, var.x) { return (var.a * var.x + var.b) * var.x + var.c; }
-fn.poly3 (var.a, var.b, var.c, var.d, var.x) { return ((var.a * var.x + var.b) * var.x + var.c) * var.x + var.d; }
-fn.det2 (var.a, var.b, var.c, var.d) { return var.a * var.d - var.b * var.c; }
-fn.det3 (var.a, var.b, var.c, var.d, var.e, var.f, var.g, var.h, var.i) { return var.a * (var.e * var.i - var.f * var.h) - var.b * (var.d * var.i - var.f * var.g) + var.c * (var.d * var.h - var.e * var.g); }
-
+fn.solve_linear (var.a, var.b)
+    test.expect (var.a != 0, "a must not be 0")
+    return -var.b / var.a
+end
+fn.discriminant (var.a, var.b, var.c)
+    return var.b * var.b - 4 * var.a * var.c
+end
+fn.quadratic_root_count (var.a, var.b, var.c)
+    var.math_d = fn.discriminant (var.a, var.b, var.c)
+    when var.math_d > 0
+        return 2
+    end
+    when var.math_d == 0
+        return 1
+    end
+    return 0
+end
+fn.quadratic_root1 (var.a, var.b, var.c)
+    test.expect (var.a != 0 and fn.discriminant (var.a, var.b, var.c) >= 0, "no real roots")
+    return (-var.b + math.sqrt (fn.discriminant (var.a, var.b, var.c))) / (2 * var.a)
+end
+fn.quadratic_root2 (var.a, var.b, var.c)
+    test.expect (var.a != 0 and fn.discriminant (var.a, var.b, var.c) >= 0, "no real roots")
+    return (-var.b - math.sqrt (fn.discriminant (var.a, var.b, var.c))) / (2 * var.a)
+end
+fn.poly2 (var.a, var.b, var.c, var.x)
+    return (var.a * var.x + var.b) * var.x + var.c
+end
+fn.poly3 (var.a, var.b, var.c, var.d, var.x)
+    return ((var.a * var.x + var.b) * var.x + var.c) * var.x + var.d
+end
+fn.det2 (var.a, var.b, var.c, var.d)
+    return var.a * var.d - var.b * var.c
+end
+fn.det3 (var.a, var.b, var.c, var.d, var.e, var.f, var.g, var.h, var.i)
+    return var.a * (var.e * var.i - var.f * var.h) - var.b * (var.d * var.i - var.f * var.g) + var.c * (var.d * var.h - var.e * var.g)
+end
 // ---------- statistics ----------
-fn.average (var.a, var.b) { return (var.a + var.b) / 2; }
-fn.average3 (var.a, var.b, var.c) { return (var.a + var.b + var.c) / 3; }
-fn.median3 (var.a, var.b, var.c) { return math.max (math.min (var.a, var.b), math.min (math.max (var.a, var.b), var.c)); }
-fn.min3 (var.a, var.b, var.c) { return math.min (var.a, math.min (var.b, var.c)); }
-fn.max3 (var.a, var.b, var.c) { return math.max (var.a, math.max (var.b, var.c)); }
-fn.geometric_mean (var.a, var.b) { return math.sqrt (var.a * var.b); }
-fn.harmonic_mean (var.a, var.b) { return 2 * var.a * var.b / (var.a + var.b); }
-fn.rms (var.a, var.b) { return math.sqrt ((var.a * var.a + var.b * var.b) / 2); }
-fn.variance3 (var.a, var.b, var.c) { var.math_m = fn.average3 (var.a, var.b, var.c); return (fn.square (var.a - var.math_m) + fn.square (var.b - var.math_m) + fn.square (var.c - var.math_m)) / 3; }
-fn.stddev3 (var.a, var.b, var.c) { return math.sqrt (fn.variance3 (var.a, var.b, var.c)); }
-fn.percent (var.part, var.whole_value) { return 100 * var.part / var.whole_value; }
-fn.percent_of (var.p, var.x) { return var.p * var.x / 100; }
-fn.percent_change (var.old, var.new) { return 100 * (var.new - var.old) / math.abs (var.old); }
-
+fn.average (var.a, var.b)
+    return (var.a + var.b) / 2
+end
+fn.average3 (var.a, var.b, var.c)
+    return (var.a + var.b + var.c) / 3
+end
+fn.median3 (var.a, var.b, var.c)
+    return math.max (math.min (var.a, var.b), math.min (math.max (var.a, var.b), var.c))
+end
+fn.min3 (var.a, var.b, var.c)
+    return math.min (var.a, math.min (var.b, var.c))
+end
+fn.max3 (var.a, var.b, var.c)
+    return math.max (var.a, math.max (var.b, var.c))
+end
+fn.geometric_mean (var.a, var.b)
+    return math.sqrt (var.a * var.b)
+end
+fn.harmonic_mean (var.a, var.b)
+    return 2 * var.a * var.b / (var.a + var.b)
+end
+fn.rms (var.a, var.b)
+    return math.sqrt ((var.a * var.a + var.b * var.b) / 2)
+end
+fn.variance3 (var.a, var.b, var.c)
+    var.math_m = fn.average3 (var.a, var.b, var.c)
+    return (fn.square (var.a - var.math_m) + fn.square (var.b - var.math_m) + fn.square (var.c - var.math_m)) / 3
+end
+fn.stddev3 (var.a, var.b, var.c)
+    return math.sqrt (fn.variance3 (var.a, var.b, var.c))
+end
+fn.percent (var.part, var.whole_value)
+    return 100 * var.part / var.whole_value
+end
+fn.percent_of (var.p, var.x)
+    return var.p * var.x / 100
+end
+fn.percent_change (var.old, var.new)
+    return 100 * (var.new - var.old) / math.abs (var.old)
+end
 // ---------- probability and special functions ----------
-fn.binomial_probability (var.n, var.k, var.p) { return fn.combinations (var.n, var.k) * math.pow (var.p, var.k) * math.pow (1 - var.p, var.n - var.k); }
-fn.normal_pdf (var.x, var.mean, var.sd) { return fn.exp (-fn.square ((var.x - var.mean) / var.sd) / 2) / (var.sd * math.sqrt (2 * math.pi ())); }
-fn.erf (var.x) {
+fn.binomial_probability (var.n, var.k, var.p)
+    return fn.combinations (var.n, var.k) * math.pow (var.p, var.k) * math.pow (1 - var.p, var.n - var.k)
+end
+fn.normal_pdf (var.x, var.mean, var.sd)
+    return fn.exp (-fn.square ((var.x - var.mean) / var.sd) / 2) / (var.sd * math.sqrt (2 * math.pi ()))
+end
+fn.erf (var.x)
     // approximation, error below 0.0000002
-    var.math_t = 1 / (1 + 0.5 * math.abs (var.x));
-    var.math_p = -0.82215223 + var.math_t * 0.17087277;
-    var.math_p = 1.48851587 + var.math_t * var.math_p;
-    var.math_p = -1.13520398 + var.math_t * var.math_p;
-    var.math_p = 0.27886807 + var.math_t * var.math_p;
-    var.math_p = -0.18628806 + var.math_t * var.math_p;
-    var.math_p = 0.09678418 + var.math_t * var.math_p;
-    var.math_p = 0.37409196 + var.math_t * var.math_p;
-    var.math_p = 1.00002368 + var.math_t * var.math_p;
-    var.math_y = 1 - var.math_t * fn.exp (-var.x * var.x - 1.26551223 + var.math_t * var.math_p);
-    if (var.x < 0) { return -var.math_y; }
-    return var.math_y;
-}
-fn.normal_cdf (var.x, var.mean, var.sd) { return (1 + fn.erf ((var.x - var.mean) / (var.sd * 1.414213562373095))) / 2; }
-fn.gamma (var.x) {
+    var.math_t = 1 / (1 + 0.5 * math.abs (var.x))
+    var.math_p = -0.82215223 + var.math_t * 0.17087277
+    var.math_p = 1.48851587 + var.math_t * var.math_p
+    var.math_p = -1.13520398 + var.math_t * var.math_p
+    var.math_p = 0.27886807 + var.math_t * var.math_p
+    var.math_p = -0.18628806 + var.math_t * var.math_p
+    var.math_p = 0.09678418 + var.math_t * var.math_p
+    var.math_p = 0.37409196 + var.math_t * var.math_p
+    var.math_p = 1.00002368 + var.math_t * var.math_p
+    var.math_y = 1 - var.math_t * fn.exp (-var.x * var.x - 1.26551223 + var.math_t * var.math_p)
+    when var.x < 0
+        return -var.math_y
+    end
+    return var.math_y
+end
+fn.normal_cdf (var.x, var.mean, var.sd)
+    return (1 + fn.erf ((var.x - var.mean) / (var.sd * 1.414213562373095))) / 2
+end
+fn.gamma (var.x)
     // Lanczos approximation; x must be above 0
-    test.expect (var.x > 0, "gamma needs a number above 0");
-    if (var.x < 0.5) { return math.pi () / (math.sin (math.pi () * var.x) * fn.gamma (1 - var.x)); }
-    var.math_z = var.x - 1;
-    var.math_s = 0.99999999999980993 + 676.5203681218851 / (var.math_z + 1) - 1259.1392167224028 / (var.math_z + 2);
-    var.math_s += 771.32342877765313 / (var.math_z + 3) - 176.61502916214059 / (var.math_z + 4) + 12.507343278686905 / (var.math_z + 5);
-    var.math_s += 0 - 0.13857109526572012 / (var.math_z + 6) + 0.0000099843695780195716 / (var.math_z + 7) + 0.00000015056327351493116 / (var.math_z + 8);
-    var.math_w = var.math_z + 7.5;
-    return math.sqrt (2 * math.pi ()) * math.pow (var.math_w, var.math_z + 0.5) * fn.exp (-var.math_w) * var.math_s;
-}
-fn.sigmoid (var.x) { return 1 / (1 + fn.exp (-var.x)); }
-
+    test.expect (var.x > 0, "gamma needs a number above 0")
+    when var.x < 0.5
+        return math.pi () / (math.sin (math.pi () * var.x) * fn.gamma (1 - var.x))
+    end
+    var.math_z = var.x - 1
+    var.math_s = 0.99999999999980993 + 676.5203681218851 / (var.math_z + 1) - 1259.1392167224028 / (var.math_z + 2)
+    var.math_s += 771.32342877765313 / (var.math_z + 3) - 176.61502916214059 / (var.math_z + 4) + 12.507343278686905 / (var.math_z + 5)
+    var.math_s += 0 - 0.13857109526572012 / (var.math_z + 6) + 0.0000099843695780195716 / (var.math_z + 7) + 0.00000015056327351493116 / (var.math_z + 8)
+    var.math_w = var.math_z + 7.5
+    return math.sqrt (2 * math.pi ()) * math.pow (var.math_w, var.math_z + 0.5) * fn.exp (-var.math_w) * var.math_s
+end
+fn.sigmoid (var.x)
+    return 1 / (1 + fn.exp (-var.x))
+end
 // ---------- 2D and 3D geometry ----------
-fn.hypot (var.a, var.b) { return math.sqrt (var.a * var.a + var.b * var.b); }
-fn.distance (var.x1, var.y1, var.x2, var.y2) { return fn.hypot (var.x2 - var.x1, var.y2 - var.y1); }
-fn.distance3d (var.x1, var.y1, var.z1, var.x2, var.y2, var.z2) { return math.sqrt (fn.square (var.x2 - var.x1) + fn.square (var.y2 - var.y1) + fn.square (var.z2 - var.z1)); }
-fn.manhattan (var.x1, var.y1, var.x2, var.y2) { return math.abs (var.x2 - var.x1) + math.abs (var.y2 - var.y1); }
-fn.midpoint (var.a, var.b) { return (var.a + var.b) / 2; }
-fn.slope (var.x1, var.y1, var.x2, var.y2) { return (var.y2 - var.y1) / (var.x2 - var.x1); }
-fn.angle_between (var.x1, var.y1, var.x2, var.y2) { return math.atan2 (var.y2 - var.y1, var.x2 - var.x1); }
-fn.dot (var.x1, var.y1, var.x2, var.y2) { return var.x1 * var.x2 + var.y1 * var.y2; }
-fn.cross (var.x1, var.y1, var.x2, var.y2) { return var.x1 * var.y2 - var.y1 * var.x2; }
-fn.length (var.x, var.y) { return fn.hypot (var.x, var.y); }
-fn.rotate_x (var.x, var.y, var.angle) { return var.x * math.cos (var.angle) - var.y * math.sin (var.angle); }
-fn.rotate_y (var.x, var.y, var.angle) { return var.x * math.sin (var.angle) + var.y * math.cos (var.angle); }
-fn.circle_area (var.r) { return math.pi () * var.r * var.r; }
-fn.circumference (var.r) { return 2 * math.pi () * var.r; }
-fn.rectangle_area (var.w, var.h) { return var.w * var.h; }
-fn.rectangle_perimeter (var.w, var.h) { return 2 * (var.w + var.h); }
-fn.triangle_area (var.base, var.height) { return var.base * var.height / 2; }
-fn.heron (var.a, var.b, var.c) { var.math_s = (var.a + var.b + var.c) / 2; return math.sqrt (var.math_s * (var.math_s - var.a) * (var.math_s - var.b) * (var.math_s - var.c)); }
-fn.trapezoid_area (var.a, var.b, var.h) { return (var.a + var.b) * var.h / 2; }
-fn.ellipse_area (var.a, var.b) { return math.pi () * var.a * var.b; }
-fn.polygon_area (var.sides, var.side) { return var.sides * var.side * var.side / (4 * math.tan (math.pi () / var.sides)); }
-fn.cube_volume (var.s) { return var.s * var.s * var.s; }
-fn.box_volume (var.w, var.h, var.d) { return var.w * var.h * var.d; }
-fn.sphere_volume (var.r) { return 4 / 3 * math.pi () * var.r * var.r * var.r; }
-fn.sphere_area (var.r) { return 4 * math.pi () * var.r * var.r; }
-fn.cylinder_volume (var.r, var.h) { return math.pi () * var.r * var.r * var.h; }
-fn.cylinder_area (var.r, var.h) { return 2 * math.pi () * var.r * (var.r + var.h); }
-fn.cone_volume (var.r, var.h) { return math.pi () * var.r * var.r * var.h / 3; }
-fn.pyramid_volume (var.base_area, var.h) { return var.base_area * var.h / 3; }
-fn.torus_volume (var.major, var.minor) { return 2 * math.pi () * math.pi () * var.major * var.minor * var.minor; }
-
+fn.hypot (var.a, var.b)
+    return math.sqrt (var.a * var.a + var.b * var.b)
+end
+fn.distance (var.x1, var.y1, var.x2, var.y2)
+    return fn.hypot (var.x2 - var.x1, var.y2 - var.y1)
+end
+fn.distance3d (var.x1, var.y1, var.z1, var.x2, var.y2, var.z2)
+    return math.sqrt (fn.square (var.x2 - var.x1) + fn.square (var.y2 - var.y1) + fn.square (var.z2 - var.z1))
+end
+fn.manhattan (var.x1, var.y1, var.x2, var.y2)
+    return math.abs (var.x2 - var.x1) + math.abs (var.y2 - var.y1)
+end
+fn.midpoint (var.a, var.b)
+    return (var.a + var.b) / 2
+end
+fn.slope (var.x1, var.y1, var.x2, var.y2)
+    return (var.y2 - var.y1) / (var.x2 - var.x1)
+end
+fn.angle_between (var.x1, var.y1, var.x2, var.y2)
+    return math.atan2 (var.y2 - var.y1, var.x2 - var.x1)
+end
+fn.dot (var.x1, var.y1, var.x2, var.y2)
+    return var.x1 * var.x2 + var.y1 * var.y2
+end
+fn.cross (var.x1, var.y1, var.x2, var.y2)
+    return var.x1 * var.y2 - var.y1 * var.x2
+end
+fn.length (var.x, var.y)
+    return fn.hypot (var.x, var.y)
+end
+fn.rotate_x (var.x, var.y, var.angle)
+    return var.x * math.cos (var.angle) - var.y * math.sin (var.angle)
+end
+fn.rotate_y (var.x, var.y, var.angle)
+    return var.x * math.sin (var.angle) + var.y * math.cos (var.angle)
+end
+fn.circle_area (var.r)
+    return math.pi () * var.r * var.r
+end
+fn.circumference (var.r)
+    return 2 * math.pi () * var.r
+end
+fn.rectangle_area (var.w, var.h)
+    return var.w * var.h
+end
+fn.rectangle_perimeter (var.w, var.h)
+    return 2 * (var.w + var.h)
+end
+fn.triangle_area (var.base, var.height)
+    return var.base * var.height / 2
+end
+fn.heron (var.a, var.b, var.c)
+    var.math_s = (var.a + var.b + var.c) / 2
+    return math.sqrt (var.math_s * (var.math_s - var.a) * (var.math_s - var.b) * (var.math_s - var.c))
+end
+fn.trapezoid_area (var.a, var.b, var.h)
+    return (var.a + var.b) * var.h / 2
+end
+fn.ellipse_area (var.a, var.b)
+    return math.pi () * var.a * var.b
+end
+fn.polygon_area (var.sides, var.side)
+    return var.sides * var.side * var.side / (4 * math.tan (math.pi () / var.sides))
+end
+fn.cube_volume (var.s)
+    return var.s * var.s * var.s
+end
+fn.box_volume (var.w, var.h, var.d)
+    return var.w * var.h * var.d
+end
+fn.sphere_volume (var.r)
+    return 4 / 3 * math.pi () * var.r * var.r * var.r
+end
+fn.sphere_area (var.r)
+    return 4 * math.pi () * var.r * var.r
+end
+fn.cylinder_volume (var.r, var.h)
+    return math.pi () * var.r * var.r * var.h
+end
+fn.cylinder_area (var.r, var.h)
+    return 2 * math.pi () * var.r * (var.r + var.h)
+end
+fn.cone_volume (var.r, var.h)
+    return math.pi () * var.r * var.r * var.h / 3
+end
+fn.pyramid_volume (var.base_area, var.h)
+    return var.base_area * var.h / 3
+end
+fn.torus_volume (var.major, var.minor)
+    return 2 * math.pi () * math.pi () * var.major * var.minor * var.minor
+end
 // ---------- interpolation and animation ----------
-fn.lerp (var.a, var.b, var.t) { return var.a + (var.b - var.a) * var.t; }
-fn.inverse_lerp (var.a, var.b, var.x) { return (var.x - var.a) / (var.b - var.a); }
-fn.remap (var.x, var.a, var.b, var.c, var.d) { return fn.lerp (var.c, var.d, fn.inverse_lerp (var.a, var.b, var.x)); }
-fn.smoothstep (var.t) { var.math_t = math.clamp (var.t, 0, 1); return var.math_t * var.math_t * (3 - 2 * var.math_t); }
-fn.ease_in (var.t) { return var.t * var.t; }
-fn.ease_out (var.t) { return 1 - (1 - var.t) * (1 - var.t); }
-
+fn.lerp (var.a, var.b, var.t)
+    return var.a + (var.b - var.a) * var.t
+end
+fn.inverse_lerp (var.a, var.b, var.x)
+    return (var.x - var.a) / (var.b - var.a)
+end
+fn.remap (var.x, var.a, var.b, var.c, var.d)
+    return fn.lerp (var.c, var.d, fn.inverse_lerp (var.a, var.b, var.x))
+end
+fn.smoothstep (var.t)
+    var.math_t = math.clamp (var.t, 0, 1)
+    return var.math_t * var.math_t * (3 - 2 * var.math_t)
+end
+fn.ease_in (var.t)
+    return var.t * var.t
+end
+fn.ease_out (var.t)
+    return 1 - (1 - var.t) * (1 - var.t)
+end
 // ---------- finance ----------
-fn.simple_interest (var.principal, var.rate, var.years) { return var.principal * var.rate * var.years; }
-fn.compound (var.principal, var.rate, var.times_per_year, var.years) { return var.principal * math.pow (1 + var.rate / var.times_per_year, var.times_per_year * var.years); }
-fn.loan_payment (var.principal, var.monthly_rate, var.months) { if (var.monthly_rate == 0) { return var.principal / var.months; } return var.principal * var.monthly_rate / (1 - math.pow (1 + var.monthly_rate, -var.months)); }
-
+fn.simple_interest (var.principal, var.rate, var.years)
+    return var.principal * var.rate * var.years
+end
+fn.compound (var.principal, var.rate, var.times_per_year, var.years)
+    return var.principal * math.pow (1 + var.rate / var.times_per_year, var.times_per_year * var.years)
+end
+fn.loan_payment (var.principal, var.monthly_rate, var.months)
+    when var.monthly_rate == 0
+        return var.principal / var.months
+    end
+    return var.principal * var.monthly_rate / (1 - math.pow (1 + var.monthly_rate, -var.months))
+end
 // ---------- unit conversion ----------
-fn.c_to_f (var.c) { return var.c * 9 / 5 + 32; }
-fn.f_to_c (var.f) { return (var.f - 32) * 5 / 9; }
-fn.c_to_k (var.c) { return var.c + 273.15; }
-fn.k_to_c (var.k) { return var.k - 273.15; }
-fn.km_to_miles (var.km) { return var.km / 1.609344; }
-fn.miles_to_km (var.mi) { return var.mi * 1.609344; }
-fn.m_to_feet (var.m) { return var.m / 0.3048; }
-fn.feet_to_m (var.ft) { return var.ft * 0.3048; }
-fn.inch_to_cm (var.inch) { return var.inch * 2.54; }
-fn.cm_to_inch (var.cm) { return var.cm / 2.54; }
-fn.kg_to_lb (var.kg) { return var.kg / 0.45359237; }
-fn.lb_to_kg (var.lb) { return var.lb * 0.45359237; }
+fn.c_to_f (var.c)
+    return var.c * 9 / 5 + 32
+end
+fn.f_to_c (var.f)
+    return (var.f - 32) * 5 / 9
+end
+fn.c_to_k (var.c)
+    return var.c + 273.15
+end
+fn.k_to_c (var.k)
+    return var.k - 273.15
+end
+fn.km_to_miles (var.km)
+    return var.km / 1.609344
+end
+fn.miles_to_km (var.mi)
+    return var.mi * 1.609344
+end
+fn.m_to_feet (var.m)
+    return var.m / 0.3048
+end
+fn.feet_to_m (var.ft)
+    return var.ft * 0.3048
+end
+fn.inch_to_cm (var.inch)
+    return var.inch * 2.54
+end
+fn.cm_to_inch (var.cm)
+    return var.cm / 2.54
+end
+fn.kg_to_lb (var.kg)
+    return var.kg / 0.45359237
+end
+fn.lb_to_kg (var.lb)
+    return var.lb * 0.45359237
+end

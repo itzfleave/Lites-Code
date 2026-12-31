@@ -47,4 +47,39 @@
  X("draw.round_rect", rt_round, "innnnnp", 'v') X("draw.text", rt_text_big, "isnnpn", 'v') \
  X("input.pressed", rt_pressed, "s", 'b') X("input.mouse.clicked", rt_clicked, "", 'b') X("window.fullscreen", rt_fullscreen, "", 'v') \
  X("math.pow", rt_pow, "nn", 'n') X("text.slice", rt_slice, "snn", 's') \
+ X("list.create", rt_list_create, "", 'l') \
+ X("list.length", rt_list_length, "l", 'n') \
+ X("list.push.number", rt_list_push_number, "ln", 'v') \
+ X("list.push.text", rt_list_push_text, "ls", 'v') \
+ X("list.get.number", rt_list_get_number, "ln", 'n') \
+ X("list.get.text", rt_list_get_text, "ln", 's') \
+ X("list.set.number", rt_list_set_number, "lnn", 'v') \
+ X("list.set.text", rt_list_set_text, "lns", 'v') \
+ X("list.insert.number", rt_list_insert_number, "lnn", 'v') \
+ X("list.insert.text", rt_list_insert_text, "lns", 'v') \
+ X("list.pop.number", rt_list_pop_number, "l", 'n') \
+ X("list.pop.text", rt_list_pop_text, "l", 's') \
+ X("list.remove", rt_list_remove, "ln", 'v') \
+ X("list.clear", rt_list_clear, "l", 'v') \
+ X("array.create", rt_list_create, "", 'l') \
+ X("array.length", rt_list_length, "l", 'n') \
+ X("array.push.number", rt_list_push_number, "ln", 'v') \
+ X("array.push.text", rt_list_push_text, "ls", 'v') \
+ X("array.get.number", rt_list_get_number, "ln", 'n') \
+ X("array.get.text", rt_list_get_text, "ln", 's') \
+ X("array.set.number", rt_list_set_number, "lnn", 'v') \
+ X("array.set.text", rt_list_set_text, "lns", 'v') \
+ X("array.insert.number", rt_list_insert_number, "lnn", 'v') \
+ X("array.insert.text", rt_list_insert_text, "lns", 'v') \
+ X("array.pop.number", rt_list_pop_number, "l", 'n') \
+ X("array.pop.text", rt_list_pop_text, "l", 's') \
+ X("array.remove", rt_list_remove, "ln", 'v') \
+ X("array.clear", rt_list_clear, "l", 'v') \
+ X("bit.and", rt_bit_and, "nn", 'n') \
+ X("bit.or", rt_bit_or, "nn", 'n') \
+ X("bit.xor", rt_bit_xor, "nn", 'n') \
+ X("bit.not", rt_bit_not, "n", 'n') \
+ X("bit.shift_left", rt_bit_shift_left, "nn", 'n') \
+ X("bit.shift_right", rt_bit_shift_right, "nn", 'n') \
+ X("bit.test", rt_bit_test, "nn", 'b') \
  X("test.expect", rt_expect, "bs", 'v')

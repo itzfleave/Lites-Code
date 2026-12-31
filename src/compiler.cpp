@@ -59,7 +59,7 @@ std::vector<std::string> FILES;
     throw std::runtime_error(FILES[file] + ":" + std::to_string(line) + ": error: " + m);
 }
 const char* typeName(char t) {
-    switch (t) { case 'n': return "number"; case 'b': return "bool"; case 's': return "text"; case 'i': return "image"; case 'p': return "color"; default: return "nothing"; }
+    switch (t) { case 'n': return "number"; case 'b': return "bool"; case 's': return "text"; case 'i': return "image"; case 'p': return "color"; case 'l': return "list"; default: return "nothing"; }
 }
 
 // ---------- lexer ----------

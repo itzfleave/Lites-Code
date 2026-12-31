@@ -1,0 +1,10 @@
+use "../math/lib.li"
+
+test.expect(factorial(5) == 120, "factorial works")
+test.expect(gcd(48, 18) == 6, "gcd works")
+test.expect(combinations(5, 2) == 10, "combinations work")
+test.expect(is_prime(97), "prime checking works")
+test.expect(fibonacci(10) == 55, "fibonacci works")
+test.expect(distance(0, 0, 3, 4) == 5, "geometry works")
+test.expect(round_to(3.14159, 2) == 3.14, "rounding works")
+show "Math library checks passed"

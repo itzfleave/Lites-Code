@@ -27,7 +27,11 @@ lites build
 `lites.exe` is not code-signed, so Windows SmartScreen may warn
 (More info > Run anyway).
 
-Try an example from this folder: `lites run examples\game.li`
+Quick test — put this in `hello.li` and run `lites run hello.li`:
+
+```li
+show.txt ("Hello from Lites");
+```
 
 ## Commands
 
@@ -58,7 +62,6 @@ Try an example from this folder: `lites run examples\game.li`
 | `include/` | `lites_plugin.h` — public C++ helpers for native library authors |
 | `libs/` | **Library folder** (next to `lites.exe`); put your libraries here |
 | `docs/` | `LANGUAGE.md`, `LIBRARIES.md`, `SOURCE_LAYOUT.md` |
-| `examples/` | Example `.li` programs |
 | `tests/` | Language/runtime tests (`lites test`) |
 | `third_party/` | Bundled stb image headers (needed to rebuild) |
 

@@ -1,32 +1,38 @@
-# Lites source layout (for readers/contributors)
-
-This is a small codebase. Here is where things are:
+# Lites source layout
 
 ## Folders
-- `src/` — Lites source code (compiler, runtime, CLI, Studio)
-- `include/` — public header(s) for native library/plugin authors (`lites_plugin.h`)
-- `libs/` — libraries (user/extensible). **This is the fixed library location** (`.../Lites/libs`)
-- `examples/` — example `.li` programs
-- `tests/` — language/runtime tests (`lites test`)
-- `docs/` — language and library docs
-- `third_party/` — bundled third-party code (stb)
+
+- src/ — compiler, parser, native code generator, runtime, CLI, Studio and simple-syntax normalizer.
+- include/ — public C++ helpers for native library authors.
+- libs/ — built-in or user-installed library folders.
+- examples/ — beginner-friendly example programs.
+- tests/ — regression programs run by the build workflow.
+- docs/ — language, library and contributor documentation.
+- third_party/ — bundled image helper headers.
 
 ## Key source files
-- `src/compiler.cpp` — lexer, parser, type checker, x86-64 code generator, module/plugin resolution
-- `src/compiler.h` — compiler API / program data structures
-- `src/runtime.cpp` — runtime library (builtins, drawing/window/input/files, plugin loader) and program loader
-- `src/builtins.h` — builtin function table (name, C symbol, arg types, return type)
-- `src/cli.cpp` — `lites` command (run/interpret/build/check/test/etc.)
-- `src/studio.h` — Windows Lites Studio UI
-- `src/install.h` — install/uninstall command handling
 
-## How it works (high level)
-1. `compileFile(...)` parses `.li` source (including `use` modules and `plugin` declarations).
-2. The compiler type-checks and generates x86-64 machine code.
-3. `lites build` appends that code + metadata to a runtime stub to make a standalone app.
-4. `lites run` / `lites interpret` does the same flow but runs immediately (interpreter-style command).
-5. Native plugin calls are resolved at program startup by loading `.dll/.so` from `libs/` (or explicit path) and calling exported C symbols.
+- src/compiler.cpp — lexer, parser, type checker, x86-64 code generator and module/plugin resolution.
+- src/compiler.h — compiler API and program data structures.
+- src/simple_syntax.h — converts readable line-based syntax into the core grammar before lexing.
+- src/runtime.cpp — runtime calls, drawing/window/input/files, plugin loading and program loader.
+- src/builtins.h — built-in function table.
+- src/cli.cpp — lites command-line interface.
+- src/studio.h — Windows Lites Studio UI.
+- include/lites_plugin.h — public plugin interface.
+
+## How compilation works
+
+1. The compiler reads a .li file.
+2. The simple-syntax normalizer translates beginner-friendly statements into the existing core grammar. Legacy syntax passes through.
+3. The lexer and parser build the program representation.
+4. The type checker validates variables, expressions, functions and built-ins.
+5. The code generator emits x86-64 machine code.
+6. lites build packages the code with the runtime stub; lites run compiles and executes it.
 
 ## Extending Lites
-- **No core rebuild needed for users:** add `.li` modules or native `.dll/.so` libraries in `libs/`.
-- **Core change (requires rebuild):** add a builtin in `src/builtins.h` + implement in `src/runtime.cpp` (and update docs/tests).
+
+- Add .li library modules without rebuilding the compiler.
+- Add native shared libraries through the plugin interface.
+- Change core syntax or built-ins in src/, then rebuild with ./build.sh.
+- Keep examples and regression tests updated when changing language behavior.

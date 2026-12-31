@@ -1,0 +1,2 @@
+ask "What is your name?" save var.name
+show "Hello, " + var.name

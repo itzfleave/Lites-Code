@@ -1,5 +1,6 @@
 ﻿// Lites compiler: lexer -> parser -> AST -> type checker -> x86-64 code.
 #include "compiler.h"
+#include "simple_syntax.h"
 #include "builtins.h"
 #include "userlibs.h"
 #include <cstdio>
@@ -164,6 +165,13 @@ struct Parser {
             static const std::map<std::string, uint32_t> colors = {{"color.black", 0xff000000u}, {"color.white", 0xffffffffu}, {"color.red", 0xff0000ffu},
                 {"color.green", 0xff00ff00u}, {"color.blue", 0xffff0000u}, {"color.yellow", 0xff00ffffu}, {"color.gray", 0xff808080u}, {"color.transparent", 0}};
             if (colors.count(full)) { P n = node("color", k.line); n->num = colors.at(full); return n; }
+            bool unqualifiedBuiltin = false;
+            if (full.find('.') == std::string::npos) {
+                for (const Builtin& builtin : BI) if (full == builtin.name) { unqualifiedBuiltin = true; break; }
+                if (!unqualifiedBuiltin && is("(")) {
+                    P c = node("call", k.line); c->s = full; c->kids = args(); return c;
+                }
+            }
             if (!is("(")) {
                 if (full.find('.') == std::string::npos) err(file, k.line, "'" + full + "' is not known. Variables need the var. prefix: var." + full);
                 err(file, k.line, "expected '(' after " + full);
@@ -271,6 +279,7 @@ struct Parser {
         std::string src; char buf[4096]; size_t n;
         while ((n = fread(buf, 1, sizeof buf, f))) src.append(buf, n);
         fclose(f);
+        src = lites::normalizeSimpleSyntax(src);
         file = (int)FILES.size(); FILES.push_back(fs::path(path).filename().string());
         used.insert(fs::weakly_canonical(path).string());
         t = lex(src, file); i = 0;

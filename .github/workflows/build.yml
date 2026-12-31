@@ -1,0 +1,49 @@
+name: Build Lites
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "lites.exe"
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ mingw-w64 python3 libx11-dev
+
+      - name: Build Linux and Windows compilers
+        run: |
+          chmod +x build.sh
+          ./build.sh
+
+      - name: Test beginner syntax
+        run: |
+          ./out/lites run tests/simple_syntax.li
+          ./out/lites check examples/hello.li
+          ./out/lites check examples/basics.li
+          ./out/lites check examples/input.li
+
+      - name: Refresh the checked-in Windows executable
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          cp out/lites.exe lites.exe
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lites.exe
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git commit -m "Build updated Lites executable"
+          git push

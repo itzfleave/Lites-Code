@@ -1,122 +1,201 @@
-# The Lites language (0.1)
+# The Lites language
 
-## Basics
-```li
-// comment
-var.name = "Alex";              // type is fixed by the first value
-var.number.score = 100;         // optional type: number, text, bool
-var.score += 1;                 // +=  -=
-show.txt ("Score " + var.score);
-```
-Operators: `+ - * / %`, `== != > < >= <=`, `and or not`.
+Lites is designed to be easy to read without putting a low ceiling on what programs can do. The simple syntax is the recommended way to write new programs. Older brace-and-semicolon syntax is still accepted for existing projects and libraries.
 
-## Conditions and loops
-```li
-{when var.score >= 10 do
-    show.txt ("Passed");
-else when var.score > 5 do
-    show.txt ("Close");
-else do
-    show.txt ("Failed");
-}
-if (var.score > 1) { } else { }
-loop.times = 10 { }
-loop.each (var.i in range (0, 10)) { }     // 0..9
-loop.while (var.score < 200) { var.score += 1; }
-loop.game { }                              // until the window closes or game.quit()
-```
-`break;` and `continue;` work in loops.
+## 1. Variables
 
-## Functions
-```li
-fn.add (var.a, var.b) { return var.a + var.b; }
-fn.greet (var.text.who) { show.txt ("Hi " + var.who); }
-show.txt (fn.add (1, 2));
-fn.greet ("Bo");
-```
-Parameters are numbers unless typed. Define functions at the top level.
-Variables created at the top level are global; a function that assigns to one
-changes it. Other variables inside a function are local.
+Every variable starts with var. The first value sets its type.
 
-## Modules / libraries
-Import another `.li` file (like a library/module):
+    var.name = "Alex"
+    var.score = 100
+    var.ready = true
 
-```li
-use "player.li";      // path relative to the current file
-use mathlib;          // library name (resolved from the Lites/libs folder)
-use my.tools;         // resolves to my/tools.li inside Lites/libs
-```
+You can optionally state a type:
 
-Libraries live in `C:\Users\...\Documents\Lites\libs` (next to `lites.exe`).
-For name imports, Lites looks there for `.dll` (native library) and also `.li`
-module files. This lets you share libraries across projects without changing
-the Lites core.
+    var.number.speed = 12
+    var.text.title = "My game"
+    var.bool.running = false
 
-## Library
-| Area | Calls |
-|---|---|
-| Output, input | `show.txt(x)`, `input.read(prompt)` |
-| Math | `math.sqrt abs floor ceil round sin cos tan atan2 log pow` (radians), `math.min max clamp sign lerp`, `math.random(lo, hi)` whole numbers, `math.seed(n)`, `math.pi()` |
-| Text | `text.length(s)`, `text.number(s)`, `text.slice(s,start,count)`, `text.at(s,index)`, `text.index(s,needle)`, `text.upper/lower/trim(s)`, `text.contains/starts/ends(s,part)`, `text.replace(s,from,to)`, `text.repeat(s,count)`, `text.from(number)`, `text.bool(bool)` |
-| Time | `time.now()` (seconds since epoch), `time.millis()` (monotonic ms), `time.sleep(seconds)` |
-| Files | `folder(path)`, `file.read(path)`, `file.write(path, text)`, `file.append(path, text)`, `file.exists(path)`, `file.delete(path)`, `file.size(path)` |
-| System | `system.env(name)` (empty text if missing) |
-| Colors | `color.black white red green blue yellow gray transparent`, `color.rgb(r,g,b)`, `color.rgba(r,g,b,a)`; fields `.red .green .blue .alpha` |
-| Images | `image.load(path)`, `image.save(img, path)` (.png .bmp .jpg), `image.create(w,h)`, `image.copy free width height` |
-| Pixels | `image.pixel.get(img,x,y)`, `image.pixel.set(img,x,y,color)`, `image.channel.get(img,x,y,"red")`, `image.channel.set(img,x,y,"red",v)` |
-| Transforms | `image.crop(img,x,y,w,h)`, `image.resize(img,w,h)`, `image.rotate(img,90)`, `image.flip(img,"horizontal")` |
-| Filters | `image.filter.grayscale invert sepia edge(img)`, `image.filter.blur(img,radius)`, `image.filter.brightness(img,amount)` return a new image; `image.filter.apply(img,"grayscale")` changes it in place |
-| Analysis | `image.compare(a,b)` = number of differing pixels, `image.difference(a,b)` = image |
-| Drawing | `canvas.create(w,h)`, `canvas.clear(c,color)`, `draw.rect(c,x,y,w,h,color)`, `draw.circle(c,x,y,r,color)`, `draw.line(c,x1,y1,x2,y2,color)`, `draw.image(c,img,x,y)`, `draw.text(c,text,x,y[,color])`, `canvas.present(c)` |
-| Game, window | `game.create(title)`, `game.quit()`, `game.delta()`, `window.create(title,w,h)`, `window.update()` (60 fps) |
-| Keys, mouse | `input.update()`, `input.key("left" "right" "up" "down" "space" "enter" "escape" "a".."z" "0".."9")`, `input.mouse.x() y() down()` |
-| Sound (Windows only) | `sound.tone(hz, seconds)`, `sound.play("file.wav")` (8/16-bit PCM WAV) |
-| Smooth UI | `draw.round_rect(c,x,y,w,h,radius,color)`, `draw.text(c,text,x,y,color,size)` (size = height, each letter is size/2 wide), `draw.circle` is anti-aliased |
-| Clicks, typing | `input.mouse.clicked()`, `input.pressed("5" "+" "enter" "backspace" ...)`, true for one frame |
-| More | `window.fullscreen()` (Windows) |
-| Tests | `test.expect(condition, message)` |
+A variable keeps its type. Use =, += or -= to change its value.
 
-## Native C++ plugins (optional, for new built-in-style functions)
-For performance or OS access, you can also bind C++ functions (no Lites core
-rebuild needed). A plugin is a normal shared library (DLL on Windows, .so on Linux)
-that exports functions with this signature:
+## 2. Showing information
 
-```cpp
-#include <cstdint>
-#include <cstring>
-extern "C" uint64_t my_add(const uint64_t* args) {
-    double a, b; std::memcpy(&a, &args[0], 8); std::memcpy(&b, &args[1], 8);
-    double r = a + b; uint64_t out; std::memcpy(&out, &r, 8); return out;
-}
-```
+    show "Hello!"
+    show var.name
+    show "Score: " + var.score
 
-Value format (all args/results are 8-byte `uint64_t`):
-- `number` / `bool`: IEEE-754 double bits (`bool` is 1.0 or 0.0)
-- `text`: pointer to a C++ `std::string` object (read-only)
-- `color`: packed RGBA (`r | g<<8 | b<<16 | a<<24`)
-- `image`: image handle id
+Lites converts values to text when they are joined to a text value.
 
-Declare the plugin in Lites (at top level), then call it like a normal library call:
+## 3. Getting input
 
-```li
-plugin "mathx.dll" {
-    fn.number mathx.add(var.number.a, var.number.b) = "my_add";
-}
+    ask "What is your name?" save var.name
+    show "Hello, " + var.name
 
-show.txt(mathx.add(2, 3));
-```
+ask stores the answer as text. Convert it with text.number(...) when you need a number.
 
-Notes:
-- Put the DLL/.so next to the built program (or use an absolute path).
-- Exported symbol names must match the quoted C symbol exactly.
-- You can ship your own libraries to others; they just keep the DLL and the `.li` file.
-- This is the extension point: add new features as plugins instead of rebuilding Lites.
+## 4. Conditions
 
+    when var.score >= 10
+        show "Passed"
+    else
+        show "Try again"
+    end
 
-## Memory and safety
-- Images stay in memory until `image.free(img)`. Filters and transforms create new
-  images, so free them inside loops. Using a freed image is an error.
-- Equal texts are stored once and kept until the program ends. A program that
-  creates endless different texts will slowly grow.
-- Pixel access outside an image is an error. Drawing calls clip at the edges.
-- Programs are single-threaded. Recursion stops at 5000 levels.
+A single = inside a condition means equality. == also works. Other operators are !=, >, <, >= and <=.
+
+You can chain conditions:
+
+    when var.score >= 90
+        show "Excellent"
+    else when var.score >= 60
+        show "Good"
+    else
+        show "Keep practicing"
+    end
+
+if condition ... else ... end is also supported.
+
+Logical operators are and, or and not.
+
+## 5. Loops
+
+Repeat a fixed number of times:
+
+    repeat 5
+        show "Hello"
+    end
+
+Repeat while a condition is true:
+
+    var.count = 0
+    while var.count < 5
+        show var.count
+        var.count += 1
+    end
+
+Use break to leave a loop or continue to move to its next turn.
+
+For a game loop, create a game window and then use:
+
+    game
+        // update input, movement and drawing here
+    end
+
+The game loop runs while the window is open.
+
+## 6. Functions
+
+Define a function with fn. and close it with end:
+
+    fn.greet
+        show "Hello!"
+    end
+
+Call a function without parameters by writing its name:
+
+    greet
+
+Functions can receive variables:
+
+    fn.add (var.a, var.b)
+        return var.a + var.b
+    end
+
+    var.total = add(20, 22)
+    show var.total
+
+Parentheses are used when a function needs values. Parameters and local variables use the same var. rule.
+
+Functions are defined at the top level of a file. Top-level variables are global; variables created inside a function are local unless they refer to an existing global.
+
+## 7. Math and expressions
+
+    var.radius = 5
+    var.area = math.pi() * var.radius * var.radius
+    show var.area
+
+Operators: +, -, *, /, %, comparisons, and, or and not.
+
+Common math functions include:
+
+- math.sqrt, math.abs, math.floor, math.ceil, math.round
+- math.sin, math.cos, math.tan, math.atan2
+- math.min, math.max, math.clamp, math.sign, math.lerp
+- math.random, math.seed, math.pow, math.log, math.pi
+
+Trigonometric functions use radians.
+
+## 8. Text, time, files and system access
+
+Text: text.length, text.number, text.upper, text.lower, text.trim, text.contains, text.replace, text.slice, text.at, text.index, text.repeat, text.from and text.bool.
+
+Time: time.now, time.millis and time.sleep.
+
+Files: file.read, file.write, file.append, file.exists, file.delete, file.size and folder.
+
+System: system.env.
+
+Most library functions use parentheses because they can take one or more values.
+
+## 9. Images and pixels
+
+    var.picture = image.load("picture.png")
+    var.width = image.width(var.picture)
+    var.height = image.height(var.picture)
+
+    var.pixel = image.pixel.get(var.picture, 10, 10)
+    image.pixel.set(var.picture, 10, 10, color.green)
+
+Available operations include image creation, copy, free, save, pixel and channel access, crop, resize, rotate, flip, grayscale, invert, sepia, blur, edge and brightness filters, image comparison and difference images.
+
+Pixel operations currently run on the CPU. GPU processing and parallel image loops are not implemented yet.
+
+## 10. Basic 2D drawing and input
+
+The current runtime includes basic window and canvas operations:
+
+- game.create, game.quit, game.delta
+- window.create, window.update, window.fullscreen
+- canvas.create, canvas.clear, canvas.present
+- draw.rect, draw.round_rect, draw.circle, draw.line, draw.image, draw.text
+- input.update, input.key, input.pressed
+- input.mouse.x, input.mouse.y, input.mouse.down, input.mouse.clicked
+
+This is a basic 2D foundation, not a complete game engine. Physics, a full scene system, 3D rendering, GPU rendering and advanced audio are future work.
+
+## 11. Modules and libraries
+
+Import a local file:
+
+    use "player.li"
+
+Import an installed library:
+
+    use mathlib
+
+The simple syntax does not require a semicolon. Existing use name; statements still work.
+
+Libraries normally contain lib.li and lites.pkg. Use lites install, lites list, lites freeze and lites uninstall to manage them. See docs/LIBRARIES.md.
+
+## 12. Native C++ plugins
+
+Advanced users can extend Lites with native shared libraries (DLL on Windows or SO on Linux). Plugin declarations keep their explicit block syntax:
+
+    plugin "mathx.dll" {
+        fn.number mathx.add(var.number.a, var.number.b) = "my_add";
+    }
+
+Native plugins run with the permissions of the program. Install or load only code you trust.
+
+## 13. Comments and compatibility
+
+Use // for a comment:
+
+    // This is a comment
+    var.level = 1
+
+New programs can omit semicolons and braces. when, else, repeat, while, fn. and end are translated by the surface-syntax normalizer into the compiler's existing core grammar. Existing .li programs using braces and semicolons remain supported.
+
+## 14. Current limits
+
+The current implementation generates x86-64 machine code and has a small runtime. Programs are single-threaded; recursion is limited to 5000 calls. Images must be freed when no longer needed. There is no 3D renderer, video editor, GPU compute, parallel loop system, network stack, advanced UI toolkit, optimizer, debugger or profiler in this release. Those capabilities can be added in later stages without changing the beginner syntax.

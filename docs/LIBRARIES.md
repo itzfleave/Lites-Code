@@ -1,31 +1,64 @@
 # Lites libraries
 
-## Using one
-`lites install owner/repo` (or a folder, a `.li` file, or a name from `packages.txt`),
-then `use name;`. Libraries are stored in `%LOCALAPPDATA%\Lites\libs` (Linux `~/.lites/libs`).
-A `libs` folder beside your source file is searched first.
+## Use a library
 
-## Writing one
-`lites newlib mylib` creates:
+Import an installed library in a .li file:
 
-    mylib/lites.pkg    name, version, description, requires (comma separated)
-    mylib/lib.li       your functions
+    use mathlib
 
-Test with `lites install ./mylib`. To publish, push the folder's contents to a GitHub
-repository; others run `lites install you/mylib`, or `lites install you/repo/mylib`
-if the library is a folder inside a repository. To install by short name, add a line
-`mylib you/mylib` to `packages.txt` in the Lites repository.
+A local module can be imported by file name:
 
-## Native C++ code
-Export `extern "C"` functions taking `const uint64_t* args` and returning `uint64_t`
-(see `include/lites_plugin.h`). Put the DLL next to `lib.li` and declare it there:
+    use "player.li"
 
-```li
-plugin "mylib.dll" {
-    fn.number mylib.add(var.number.a, var.number.b) = "lites_add";
-}
-```
+The new syntax does not need semicolons. Older use name; code remains supported.
 
-Build with `g++ -shared -O2 -static -o mylib.dll mylib.cpp`.
-`number` and `bool` are double bits, `color` is packed RGBA, `image` is a handle,
-`text` arguments point to a `std::string`.
+## Install libraries
+
+    lites install ./mylib
+    lites install owner/repo
+    lites install owner/repo/folder
+    lites install name
+    lites install -r requirements.txt
+
+Other commands:
+
+    lites list
+    lites freeze
+    lites show mylib
+    lites uninstall mylib
+    lites newlib mylib
+
+Libraries are stored in %LOCALAPPDATA%\Lites\libs on Windows or ~/.lites/libs on Linux. A libs folder beside the source file is searched first.
+
+## Create a library
+
+lites newlib mylib creates:
+
+    mylib/
+      lites.pkg
+      lib.li
+
+Write new libraries using the beginner-friendly syntax:
+
+    fn.double (var.value)
+        return var.value * 2
+    end
+
+Users can then write:
+
+    use mylib
+    show double(21)
+
+Library modules can still use the older brace-and-semicolon syntax.
+
+## Native C++ libraries
+
+Export a C-compatible function and declare it in the library:
+
+    plugin "mylib.dll" {
+        fn.number mylib.add(var.number.a, var.number.b) = "lites_add";
+    }
+
+Build a shared library with an appropriate C++ compiler. The public helper header is include/lites_plugin.h. See docs/LANGUAGE.md for the value formats and plugin rules.
+
+Native plugins can execute arbitrary native code. Install libraries only from sources you trust.

@@ -1,0 +1,21 @@
+var.name = "Alex"
+var.score = 10
+
+show "Welcome, " + var.name
+
+when var.score >= 10
+    show "Passed"
+else
+    show "Try again"
+end
+
+repeat 3
+    show "Learning Lites"
+end
+
+fn.add (var.a, var.b)
+    return var.a + var.b
+end
+
+var.total = add(20, 22)
+show var.total

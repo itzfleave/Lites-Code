@@ -1,0 +1,27 @@
+fn.add (var.a, var.b)
+    return var.a + var.b
+end
+
+var.answer = add(2, 3)
+test.expect(var.answer == 5, "plain function calls work")
+
+var.score = 10
+when var.score = 10
+    var.passed = true
+else
+    var.passed = false
+end
+test.expect(var.passed, "single equals means equality in a condition")
+
+repeat 3
+    var.score += 1
+end
+test.expect(var.score == 13, "repeat runs the requested number of times")
+
+var.count = 0
+while var.count < 2
+    var.count += 1
+end
+test.expect(var.count == 2, "while loops work")
+
+show "Simple syntax checks passed"

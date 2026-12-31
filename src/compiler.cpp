@@ -1,6 +1,7 @@
 ﻿// Lites compiler: lexer -> parser -> AST -> type checker -> x86-64 code.
 #include "compiler.h"
 #include "builtins.h"
+#include "userlibs.h"
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
@@ -40,29 +41,16 @@ static fs::path selfExeDir() {
 }
 
 static std::string resolveModule(const std::string& mod, const std::string& fromFile) {
-    fs::path base = fs::path(fromFile).parent_path();
-    (void)base;
-    fs::path exe = selfExeDir();
-    // support dotted names like my.tools -> my/tools
-    std::string modPath = mod;
+    std::string modPath = mod;                              // my.tools -> my/tools
     for (char& c : modPath) if (c == '.') c = '/';
-    auto tryOne = [&](const fs::path& cand) -> std::string {
+    std::string last = fs::path(modPath).filename().string();
+    for (const fs::path& libs : {fs::path(fromFile).parent_path() / "libs", userLibs(), selfExeDir() / "libs"}) {
         std::error_code ec;
-        if (fs::exists(cand, ec)) return fs::weakly_canonical(cand, ec).string();
-        return "";
-    };
-    // Libraries are always in <Lites>/libs (next to the compiler), e.g. .../Documents/Lites/libs
-    // Native C++ libraries are .dll (Windows) / .so (Linux). A .li module is also supported.
-    fs::path libs = exe / "libs";
-    for (const char* suf : {".dll", ".so", ".li", "/lib.li", "/init.li"}) {
-        std::string found = tryOne(libs / (modPath + std::string(suf)));
-        if (!found.empty()) return found;
+        for (const fs::path& cand : {libs / modPath / "lib.li", libs / modPath / (last + ".li"), libs / (modPath + ".li"),
+                                     libs / modPath / "init.li", libs / (modPath + ".dll"), libs / (modPath + ".so")})
+            if (fs::is_regular_file(cand, ec)) return fs::weakly_canonical(cand, ec).string();
     }
-#ifdef _WIN32
-    return (libs / (modPath + ".dll")).string();
-#else
-    return (libs / (modPath + ".so")).string();
-#endif
+    return (userLibs() / modPath / "lib.li").string();
 }
 
 std::vector<std::string> FILES;
@@ -301,7 +289,7 @@ struct Parser {
                 } else {
                     err(file, line, "use needs a file name in quotes or a library name: use \"player.li\"; or use mathlib;");
                 }
-                if (!fs::exists(next)) err(file, line, "cannot find library/module: " + next + " (put .li libraries in the Lites/libs folder)");
+                if (!fs::exists(next)) err(file, line, "cannot find library/module: " + next + " (try: lites install NAME)");
                 std::string ext = fs::path(next).extension().string();
                 for (auto& c : ext) c = (char)tolower((unsigned char)c);
                 if (ext == ".dll" || ext == ".so" || ext == ".dylib") {
@@ -317,28 +305,17 @@ struct Parser {
                 int line = cur().line; i++;
                 if (cur().kind != 3) err(file, line, "plugin needs a library file name in quotes: plugin \"mylib.dll\" { ... }");
                 std::string lib = cur().s; i++; need("{");
-                // Default native library location: <Lites>/libs/<name>.dll (or .so)
-                {
+                {                                       // beside this file first, then libs next to lites.exe
                     fs::path lp(lib);
-                    if (lp.is_relative() && !lib.empty()) {
-                        fs::path libs = selfExeDir() / "libs";
-                        fs::path candidate = libs / lp;
-                        std::error_code ec;
-                        if (!fs::exists(candidate, ec)) {
 #ifdef _WIN32
-                            if (!candidate.has_extension()) candidate += ".dll";
+                    if (!lp.has_extension()) lp += ".dll";
 #else
-                            if (!candidate.has_extension()) candidate += ".so";
+                    if (!lp.has_extension()) lp += ".so";
 #endif
-                        }
-                        if (fs::exists(candidate, ec)) lib = fs::weakly_canonical(candidate, ec).string();
-                        else {
-                            // keep original if user gave an explicit path that exists relative to source
-                            fs::path rel = fs::path(path).parent_path() / lp;
-                            if (fs::exists(rel, ec)) lib = fs::weakly_canonical(rel, ec).string();
-                            else lib = candidate.string();
-                        }
-                    }
+                    std::error_code ec; bool found = false;
+                    for (const fs::path& cand : {fs::path(path).parent_path() / lp, selfExeDir() / "libs" / lp})
+                        if (fs::is_regular_file(cand, ec)) { lib = fs::weakly_canonical(cand, ec).string(); found = true; break; }
+                    if (!found) err(file, line, "cannot find the native library " + lp.string());
                 }
                 Plugin pl; pl.lib = lib;
                 while (!eat("}")) {

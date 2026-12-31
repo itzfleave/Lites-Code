@@ -1,0 +1,74 @@
+// Star Catcher
+// Move with the left/right arrows or A/D.
+// Catch the falling stars. Each catch makes the game faster.
+
+game.create("Star Catcher")
+
+var.screen = canvas.create(800, 520)
+
+var.player_x = 400
+var.player_y = 445
+
+var.star_x = math.random(30, 770)
+var.star_y = 30
+
+var.score = 0
+var.lives = 3
+var.fall_speed = 180
+
+game
+    var.delta = game.delta()
+
+    when input.key("left") or input.key("a")
+        var.player_x -= 360 * var.delta
+    end
+
+    when input.key("right") or input.key("d")
+        var.player_x += 360 * var.delta
+    end
+
+    when var.player_x < 40
+        var.player_x = 40
+    end
+
+    when var.player_x > 760
+        var.player_x = 760
+    end
+
+    var.star_y += var.fall_speed * var.delta
+
+    when var.star_y > 520
+        var.lives -= 1
+        var.star_y = 30
+        var.star_x = math.random(30, 770)
+    end
+
+    when math.abs(var.star_x - var.player_x) < 48 and var.star_y > 405 and var.star_y < 485
+        var.score += 1
+        var.star_y = 30
+        var.star_x = math.random(30, 770)
+        var.fall_speed += 12
+    end
+
+    canvas.clear(var.screen, color.rgb(14, 20, 34))
+
+    draw.text(var.screen, "STAR CATCHER", 22, 16, color.white, 30)
+    draw.text(var.screen, "Score: " + var.score, 24, 62, color.rgb(120, 230, 170), 20)
+    draw.text(var.screen, "Lives: " + var.lives, 24, 94, color.rgb(255, 210, 110), 20)
+    draw.text(var.screen, "Move: arrows or A / D", 500, 28, color.rgb(190, 205, 225), 16)
+
+    draw.rect(var.screen, 0, 510, 800, 10, color.rgb(55, 75, 100))
+    draw.circle(var.screen, var.star_x, var.star_y, 13, color.yellow)
+    draw.round_rect(var.screen, var.player_x - 38, var.player_y, 76, 18, 8, color.rgb(90, 210, 150))
+
+    canvas.present(var.screen)
+
+    when var.lives <= 0
+        canvas.clear(var.screen, color.rgb(14, 20, 34))
+        draw.text(var.screen, "GAME OVER", 255, 170, color.white, 42)
+        draw.text(var.screen, "Final score: " + var.score, 280, 245, color.rgb(120, 230, 170), 24)
+        draw.text(var.screen, "Close this window to exit.", 255, 300, color.rgb(190, 205, 225), 16)
+        canvas.present(var.screen)
+        game.quit()
+    end
+end

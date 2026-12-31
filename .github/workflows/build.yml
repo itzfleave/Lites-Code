@@ -34,6 +34,7 @@ jobs:
           ./out/lites check examples/hello.li
           ./out/lites check examples/basics.li
           ./out/lites check examples/input.li
+          ./out/lites check examples/star_catcher.li
 
       - name: Refresh the checked-in Windows executable
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

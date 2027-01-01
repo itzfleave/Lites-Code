@@ -123,3 +123,20 @@ test.expect(list.get.number(var.buffer, 0) == 5, "reserved lists retain values")
 test.expect(7 % 4 == 3, "constant remainder is folded correctly")
 test.expect("lites" == "lites", "constant text equality is folded correctly")
 test.expect("li" + "tes" == "lites", "constant text concatenation is folded correctly")
+
+ 
+// Boolean lists and text split/join.
+var.flags = list.create()
+list.push.bool(var.flags, true)
+list.push.bool(var.flags, false)
+test.expect(list.get.bool(var.flags, 0), "boolean list values work")
+list.set.bool(var.flags, 1, true)
+test.expect(list.pop.bool(var.flags), "boolean list pop works")
+var.flags_text = "" + var.flags
+test.expect(var.flags_text == "[true]", "boolean lists display correctly")
+
+var.parts = text.split("red|green|blue", "|")
+test.expect(list.length(var.parts) == 3, "text split returns three parts")
+test.expect(list.get.text(var.parts, 1) == "green", "text split preserves middle part")
+var.rebuilt = text.join(var.parts, ", ")
+test.expect(var.rebuilt == "red, green, blue", "text join combines list parts")

@@ -39,6 +39,7 @@
  X("text.contains", rt_contains, "ss", 'b') X("text.starts", rt_starts, "ss", 'b') X("text.ends", rt_ends, "ss", 'b') \
  X("text.replace", rt_replace, "sss", 's') X("text.at", rt_text_at, "sn", 's') X("text.index", rt_index, "ss", 'n') \
  X("text.repeat", rt_repeat, "sn", 's') X("text.from", rt_num_text, "n", 's') X("text.bool", rt_bool_text, "b", 's') \
+ X("text.split", rt_text_split, "ss", 'l') X("text.join", rt_text_join, "ls", 's') \
  X("time.now", rt_now, "", 'n') X("time.sleep", rt_sleep, "n", 'v') X("time.millis", rt_millis, "", 'n') \
  X("folder", rt_folder, "s", 's') X("file.read", rt_file_read, "s", 's') X("file.write", rt_file_write, "ss", 'v') X("file.exists", rt_file_exists, "s", 'b') \
  X("file.append", rt_file_append, "ss", 'v') X("file.delete", rt_file_delete, "s", 'v') X("file.size", rt_file_size, "s", 'n') \
@@ -61,6 +62,10 @@
  X("list.pop.text", rt_list_pop_text, "l", 's') \
  X("list.remove", rt_list_remove, "ln", 'v') \
  X("list.clear", rt_list_clear, "l", 'v') \
+ X("list.push.bool", rt_list_push_bool, "lb", 'v') \
+ X("list.get.bool", rt_list_get_bool, "ln", 'b') \
+ X("list.set.bool", rt_list_set_bool, "lnb", 'v') \
+ X("list.pop.bool", rt_list_pop_bool, "l", 'b') \
  X("list.reserve", rt_list_reserve, "ln", 'v') \
  X("list.capacity", rt_list_capacity, "l", 'n') \
  X("map.create", rt_map_create, "", 'm') \

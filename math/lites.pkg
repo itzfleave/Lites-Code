@@ -1,4 +1,4 @@
 name = math
-version = 1.0.0
-description = Constants, number theory, trig, geometry, algebra, statistics, finance, unit conversion
+version = 2.0.0
+description = Numbers, number theory, trig, geometry, statistics, lists, matrices, bases, random, finance, units
 requires =

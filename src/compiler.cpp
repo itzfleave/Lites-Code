@@ -158,7 +158,9 @@ struct Parser {
         P v = node("var", t[i - 1].line);
         if (!eat(".")) err(file, v->line, "every variable must be written as var.name");
         std::string a = name();
-        if ((a == "number" || a == "text" || a == "bool") && is(".")) { i++; v->decl = a == "number" ? 'n' : a == "text" ? 's' : 'b'; a = name(); }
+        if ((a == "number" || a == "text" || a == "bool" || a == "list" || a == "map") && is(".")) {
+            i++; v->decl = a == "number" ? 'n' : a == "text" ? 's' : a == "bool" ? 'b' : a == "list" ? 'l' : 'm'; a = name();
+        }
         v->s = a;
         if (eat(".")) {
             std::string f = name();
@@ -700,6 +702,43 @@ bool returns(const Node& s) {
     return false;
 }
 
+// A function that only passes its own values on to another (a long name for a
+// short one) is called directly, so aliases cost nothing at run time.
+Func& resolveAlias(std::map<std::string, Func>& funcs, Func& start) {
+    Func* f = &start;
+    for (int hops = 0; hops < 16; hops++) {
+        const Node* body = f->body.get();
+        while (body && body->k == "block" && body->kids.size() == 1) body = body->kids[0].get();
+        if (!body || body->k != "return" || body->kids.size() != 1) break;
+        const Node& call = *body->kids[0];
+        if (call.k != "call") break;
+        auto it = funcs.find(call.s);
+        if (it == funcs.end() || it->second.params.size() != f->params.size() || call.kids.size() != f->params.size()) break;
+        bool same = true;
+        for (size_t i = 0; i < f->params.size(); i++) {
+            const Node& a = *call.kids[i];
+            if (a.k != "var" || a.field >= 0 || a.s != f->params[i]->s ||
+                !f->params[i]->kids.empty() || !it->second.params[i]->kids.empty()) { same = false; break; }
+        }
+        if (!same) break;
+        f = &it->second;
+    }
+    return *f;
+}
+
+// Collect the functions a piece of code can reach, so unused ones are left out of the app.
+void reach(std::map<std::string, Func>& funcs, const Node& n, std::set<std::string>& live) {
+    if (n.k == "call") {
+        auto it = funcs.find(n.s);
+        if (it != funcs.end()) {
+            for (auto& p : it->second.params) for (auto& d : p->kids) reach(funcs, *d, live);
+            Func& target = resolveAlias(funcs, it->second);
+            if (live.insert(target.name).second) reach(funcs, *target.body, live);
+        }
+    }
+    for (auto& k : n.kids) if (k) reach(funcs, *k, live);
+}
+
 // ---------- x86-64 code generator ----------
 // Every value is 8 bytes and is produced in rax. r15 = library table, r14 = globals.
 struct Gen {
@@ -796,9 +835,18 @@ struct Gen {
                 expr(r); size_t end = jmp();
                 here(skip); num(o == "or"); here(end); return;
             }
+            // A constant or plain variable on the right can go straight into rcx (no push/pop).
+            bool direct = e.type != 's' && (l.type == 'n' || l.type == 'b') &&
+                          (r.k == "num" || r.k == "bool" || (r.k == "var" && r.field < 0));
+            if (direct) {
+                expr(l);
+                if (r.k == "var") loadRcx(r.slot, r.local);
+                else { uint64_t v; memcpy(&v, &r.num, 8); b({0x48, 0xB9}); c.append((const char*)&v, 8); }
+            } else {
             expr(l); if (e.type == 's') toText(l.type); push();
             expr(r); if (e.type == 's') toText(r.type);
             b({0x48, 0x89, 0xC1}); b({0x58}); depth--;              // rcx = right, rax = left
+            }
             if (e.type == 's') { pair("rt_concat"); return; }
             if (o == "==" || o == "!=") {
                 if (l.type == 's') { pair("rt_text_eq"); if (o == "!=") { truth(); boolFromFlag(0x94); } return; }
@@ -814,7 +862,7 @@ struct Gen {
             arith(o); return;
         }
         if (e.k == "call") {
-            Func& f = funcs.at(e.s);
+            Func& f = resolveAlias(funcs, funcs.at(e.s));
             int s = reserve((int)f.params.size());
             for (size_t i = 0; i < f.params.size(); i++) {
                 if (i < e.kids.size()) expr(*e.kids[i]);
@@ -840,6 +888,10 @@ struct Gen {
             finishLib(base, s);
             return;
         }
+        if (e.s == "math.sqrt") {                          // one CPU instruction instead of a library call
+            expr(*e.kids[0]); b({0x66, 0x48, 0x0F, 0x6E, 0xC0, 0xF2, 0x0F, 0x51, 0xC0}); fromXmm(); return;
+        }
+        if (e.s == "math.abs") { expr(*e.kids[0]); b({0x48, 0x0F, 0xBA, 0xF0, 0x3F}); return; }   // clear sign bit
         int s = reserve((int)e.kids.size());
         for (size_t i = 0; i < e.kids.size(); i++) { expr(*e.kids[i]); arg((int)i); }
         finishLib(e.bi, s);
@@ -971,7 +1023,9 @@ Program compileFile(const std::string& path, bool windows) {
     g.b({0x55, 0x48, 0x89, 0xE5});                                    // rsp is now 16-byte aligned
     g.stmt(main);
     g.b({0x48, 0x89, 0xEC, 0x5D, 0x5B, 0x5F, 0x41, 0x5E, 0x41, 0x5F, 0xC3});
-    for (auto& [n, f] : funcs) g.function(f);
+    std::set<std::string> live;
+    reach(funcs, main, live);
+    for (auto& [n, f] : funcs) if (live.count(n)) g.function(f);
     for (auto& [at, f] : g.fixups) g.patch(at, f->offset);
     for (auto& [at, idx] : g.strRefs) { int32_t off = 8 * (ck.nglobals + idx); memcpy(&g.c[at], &off, 4); }
 

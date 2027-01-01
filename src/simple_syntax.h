@@ -120,10 +120,10 @@ inline std::string normalizeSimpleSyntax(const std::string& source) {
             emit(indent + "{when " + equalitySimple(condition) + " do");
             blocks.push_back("when");
         } else if (startsWordSimple(clean, "enum")) {
-            const enumName = trimSimple(clean.substr(4));
+            const std::string enumName = trimSimple(clean.substr(4));
             if (isBareNameSimple(enumName)) {
                 emit(indent + "enum " + enumName + " {");
-                blocks.push("enum");
+                blocks.push_back("enum");
             } else emit(original);
         } else if (!blocks.empty() && blocks.back() == "enum") {
             addSemicolon(clean);

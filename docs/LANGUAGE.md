@@ -160,7 +160,22 @@ Maps store values under text keys. Each map contains either numbers or text:
 
 Use map.has, map.length, map.remove, map.clear, map.keys and map.values.number/text/bool. Maps also support boolean values. Keys and snapshots of values are returned in sorted key order. Use map.free to release a map when finished. Reading a missing key or using the wrong value type reports a runtime error. Map keys are text and values are homogeneous.
 
-## 10. Bitwise operations
+## 10. Enums
+
+Enums give readable names to numeric constants:
+
+    enum Direction
+        North
+        East
+        South = 5
+        West
+    end
+
+    var.heading = Direction.East
+
+The first value is zero by default. Values increase by one unless an explicit whole-number value is supplied. Enum members are compile-time constants.
+
+## 11. Bitwise operations
 
     var.flags = bit.or(1, 4)
     var.enabled = bit.test(var.flags, 4)
@@ -168,7 +183,7 @@ Use map.has, map.length, map.remove, map.clear, map.keys and map.values.number/t
 
 Available operations are bit.and, bit.or, bit.xor, bit.not, bit.shift_left, bit.shift_right and bit.test. They accept exact whole numbers in the safe integer range of the number representation.
 
-## 11. Match statements
+## 12. Match statements
 
 Use match/case/default for a readable selection between values:
 
@@ -183,19 +198,19 @@ Use match/case/default for a readable selection between values:
 
 Each case compares the match value with ==. Only the first matching case runs; default runs when no case matches.
 
-## 12. Text, time, files and system access
+## 13. Text, time, files and system access
 
 Text: text.length, text.number, text.upper, text.lower, text.trim, text.contains, text.replace, text.slice, text.at, text.index, text.repeat, text.split, text.join, text.from and text.bool.
 
 Time: time.now, time.millis and time.sleep.
 
-Files: file.read, file.write, file.append, file.exists, file.delete, file.size and folder.
+Files: file.read, file.write, file.append, file.exists, file.delete, file.size, file.copy, file.move and folder. Folder helpers: folder.create, folder.exists and folder.remove (empty folders only).
 
 System: system.env.
 
 Most library functions use parentheses because they can take one or more values.
 
-## 13. Images and pixels
+## 14. Images and pixels
 
     var.picture = image.load("picture.png")
     var.width = image.width(var.picture)
@@ -208,7 +223,7 @@ Available operations include image creation, copy, free, save, pixel and channel
 
 Pixel operations currently run on the CPU. GPU processing and parallel image loops are not implemented yet.
 
-## 14. Basic 2D drawing and input
+## 15. Basic 2D drawing and input
 
 The current runtime includes basic window and canvas operations:
 
@@ -221,7 +236,7 @@ The current runtime includes basic window and canvas operations:
 
 This is a basic 2D foundation, not a complete game engine. Physics, a full scene system, 3D rendering, GPU rendering and advanced audio are future work.
 
-## 15. Modules and libraries
+## 16. Modules and libraries
 
 Import a local file:
 
@@ -235,7 +250,7 @@ The simple syntax does not require a semicolon. Existing use name; statements st
 
 Libraries normally contain lib.li and lites.pkg. Use lites install, lites list, lites freeze and lites uninstall to manage them. See docs/LIBRARIES.md.
 
-## 16. Native C++ plugins
+## 17. Native C++ plugins
 
 Advanced users can extend Lites with native shared libraries (DLL on Windows or SO on Linux). Plugin declarations keep their explicit block syntax:
 
@@ -245,7 +260,7 @@ Advanced users can extend Lites with native shared libraries (DLL on Windows or 
 
 Native plugins run with the permissions of the program. Install or load only code you trust.
 
-## 17. Comments and compatibility
+## 18. Comments and compatibility
 
 Use // for a comment:
 
@@ -254,6 +269,6 @@ Use // for a comment:
 
 New programs can omit semicolons and braces. when, else, repeat, while, fn. and end are translated by the surface-syntax normalizer into the compiler's existing core grammar. Existing .li programs using braces and semicolons remain supported.
 
-## 18. Current limits
+## 19. Current limits
 
 The current implementation generates x86-64 machine code and has a small runtime. Programs are single-threaded; recursion is limited to 5000 calls. Images must be freed when no longer needed. There is no 3D renderer, video editor, GPU compute, parallel loop system, network stack, advanced UI toolkit, debugger or profiler in this release. The compiler performs constant folding for supported literal arithmetic, comparisons and text operations, and resolves built-ins through indexed lookup tables. These changes improve compile-time work but have not yet been benchmarked as a runtime speedup. Those capabilities can be added in later stages without changing the beginner syntax.

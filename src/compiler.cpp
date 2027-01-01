@@ -510,6 +510,7 @@ struct Checker {
                 }
             }
 
+            return e.type = isCmp ? 'b' : 'n';
         }
         if (e.k == "call") {
             auto it = funcs.find(e.s);
@@ -527,7 +528,7 @@ struct Checker {
             value(*e.kids[0]); e.bi = -2; return e.type = 'v';
         }
         const auto builtinIt = builtinCandidates().find(e.s);
-        const bool known = builtinIt != builtinCandidates().end();
+        bool known = builtinIt != builtinCandidates().end();
         if (known) {
             std::vector<char> actual;
             actual.reserve(e.kids.size());

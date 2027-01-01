@@ -787,9 +787,13 @@ F(rt_folder_create) {
 }
 F(rt_folder_exists) {
     std::error_code ec;
-    const bool exists=std::filesystem::is_directory(S(a[0]),ec);
+    const std::filesystem::path path(S(a[0]));
+    const bool exists=std::filesystem::exists(path,ec);
     if(ec) fail("cannot inspect folder: %s",ec.message().c_str());
-    return B(exists);
+    if(!exists) return B(false);
+    const bool directory=std::filesystem::is_directory(path,ec);
+    if(ec) fail("cannot inspect folder: %s",ec.message().c_str());
+    return B(directory);
 }
 F(rt_folder_remove) {
     std::error_code ec;

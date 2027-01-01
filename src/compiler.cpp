@@ -529,16 +529,32 @@ struct Checker {
         const auto builtinIt = builtinCandidates().find(e.s);
         const bool known = builtinIt != builtinCandidates().end();
         if (known) {
+            std::vector<char> actual;
+            actual.reserve(e.kids.size());
+            for (auto& argument : e.kids) actual.push_back(value(*argument));
+            bool arityFound = false;
+            int bestCandidate = -1;
             for (int i : builtinIt->second) {
-                if (strlen(BI[i].args) != e.kids.size()) continue;
+                if (strlen(BI[i].args) != actual.size()) continue;
+                arityFound = true;
                 bool matches = true;
-                for (size_t k = 0; k < e.kids.size(); k++) {
-                    if (expr(*e.kids[k]) != BI[i].args[k]) { matches = false; break; }
+                for (size_t k = 0; k < actual.size(); ++k) {
+                    if (actual[k] != BI[i].args[k]) { matches = false; break; }
                 }
-                if (!matches) continue;
-                e.bi = i;
-                if (e.s == "window.create" || e.s == "canvas.present") usesWindow = true;
-                return e.type = BI[i].ret;
+                if (matches) {
+                    e.bi = i;
+                    if (e.s == "window.create" || e.s == "canvas.present") usesWindow = true;
+                    return e.type = BI[i].ret;
+                }
+                if (bestCandidate < 0) bestCandidate = i;
+            }
+            if (!arityFound) err(e.file, e.line, e.s + " does not accept " + std::to_string(e.kids.size()) + " value(s)");
+            const int i = bestCandidate;
+            for (size_t k = 0; k < actual.size(); ++k) {
+                if (actual[k] != BI[i].args[k])
+                    err(e.kids[k]->file, e.kids[k]->line,
+                        e.s + " (value " + std::to_string(k + 1) + ") needs a " +
+                        typeName(BI[i].args[k]) + ", but this is a " + typeName(actual[k]));
             }
         }
         // plugin call (resolved by parser into plugins list)

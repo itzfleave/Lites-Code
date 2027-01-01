@@ -459,6 +459,15 @@ struct Checker {
     bool usesWindow = false;
     std::vector<std::string> strings;
     std::vector<Plugin> plugins;
+    std::map<std::string, int> stringSlots;
+    int internString(const std::string& value) {
+        auto found = stringSlots.find(value);
+        if (found != stringSlots.end()) return found->second;
+        const int slot = (int)strings.size();
+        strings.push_back(value);
+        stringSlots.emplace(value, slot);
+        return slot;
+    }
 
     int hidden() { return fn ? fn->nlocals++ : nglobals++; }
     Var* find(const std::string& n) {
@@ -502,7 +511,7 @@ struct Checker {
         if (e.k == "num") return e.type = 'n';
         if (e.k == "bool") return e.type = 'b';
         if (e.k == "color") return e.type = 'p';
-        if (e.k == "str") { e.slot = (int)strings.size(); strings.push_back(e.s); return e.type = 's'; }
+        if (e.k == "str") { e.slot = internString(e.s); return e.type = 's'; }
         if (e.k == "var") {
             Var* v = find(e.s);
             if (!v) err(e.file, e.line, "var." + e.s + " is used before it is given a value");
@@ -549,7 +558,7 @@ struct Checker {
             }
             if (o == "+" && (a == 's' || b == 's')) {
                 if (e.kids[0]->k == "str" && e.kids[1]->k == "str") {
-                    e.s = e.kids[0]->s + e.kids[1]->s; e.k = "str"; e.slot = (int)strings.size(); strings.push_back(e.s); e.kids.clear();
+                    e.s = e.kids[0]->s + e.kids[1]->s; e.k = "str"; e.slot = internString(e.s); e.kids.clear();
                 }
                 return e.type = 's';
             }

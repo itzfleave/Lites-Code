@@ -131,7 +131,7 @@ struct LitesList { char type = 0; std::vector<u64> values; };
 static std::vector<LitesList*> listHandles(1, nullptr);
 static LitesList& getList(u64 id) { if (id == 0 || id >= listHandles.size() || !listHandles[id]) fail("this list was never created"); return *listHandles[id]; }
 static u64 newList() { size_t id=listHandles.size();listHandles.push_back(new LitesList());return (u64)id; }
-static void checkListType(LitesList& l,char t) { if(l.type&&l.type!=t)fail("a list cannot mix text and number values");if(!l.type)l.type=t; }
+static void checkListType(LitesList& l,char t) { if(l.type&&l.type!=t)fail("a list cannot mix numbers, text and booleans");if(!l.type)l.type=t; }
 static size_t listIndex(LitesList& l,u64 v) { double d=N(v);if(!std::isfinite(d)||d<0||d>=(double)l.values.size()||std::floor(d)!=d)fail("list index is outside the list");return (size_t)d; }
 // ---------- window ----------
 static std::string title = "Lites";
@@ -351,9 +351,67 @@ F(rt_map_set_number) { LitesMap& m=getMap(a[0]);checkMapType(m,'n');m.values[S(a
 F(rt_map_set_text) { LitesMap& m=getMap(a[0]);checkMapType(m,'s');m.values[S(a[1])]=a[2];return 0; }
 F(rt_map_get_number) { return mapGet(a[0],S(a[1]),'n'); }
 F(rt_map_get_text) { return mapGet(a[0],S(a[1]),'s'); }
+F(rt_map_set_bool) { LitesMap& m=getMap(a[0]);checkMapType(m,'b');m.values[S(a[1])]=a[2];return 0; }
+F(rt_map_get_bool) { return mapGet(a[0],S(a[1]),'b'); }
+F(rt_map_keys) {
+    const LitesMap& m=getMap(a[0]); u64 id=newList(); LitesList& out=getList(id); out.type='s';
+    std::vector<std::string> keys; keys.reserve(m.values.size());
+    for(const auto& item:m.values) keys.push_back(item.first);
+    std::sort(keys.begin(),keys.end());
+    for(const auto& key:keys) out.values.push_back(T(key));
+    return id;
+}
+static u64 mapValues(u64 id,char type) {
+    const LitesMap& m=getMap(id);
+    if(m.type&&m.type!=type) fail("this map contains a different value type");
+    u64 outId=newList(); LitesList& out=getList(outId); out.type=type;
+    std::vector<std::string> keys; keys.reserve(m.values.size());
+    for(const auto& item:m.values) keys.push_back(item.first);
+    std::sort(keys.begin(),keys.end());
+    for(const auto& key:keys) out.values.push_back(m.values.at(key));
+    return outId;
+}
+F(rt_map_values_number) { return mapValues(a[0],'n'); }
+F(rt_map_values_text) { return mapValues(a[0],'s'); }
+F(rt_map_values_bool) { return mapValues(a[0],'b'); }
+F(rt_map_free) { const u64 id=a[0];if(id==0||id>=mapHandles.size()||!mapHandles[id])fail("this map was never created, or was already freed");delete mapHandles[id];mapHandles[id]=nullptr;return 0; }
+
 F(rt_map_remove) { LitesMap& m=getMap(a[0]);return B(m.values.erase(S(a[1])) != 0); }
 F(rt_map_clear) { getMap(a[0]).values.clear();return 0; }
-F(rt_map_text) { const LitesMap& m=getMap(a[0]);return T(std::string("{map: ")+std::to_string(m.values.size())+" entries}"); }
+F(rt_map_text) {
+    const LitesMap& m=getMap(a[0]);
+    std::vector<std::string> keys; keys.reserve(m.values.size());
+    for(const auto& item:m.values) keys.push_back(item.first);
+    std::sort(keys.begin(),keys.end());
+    auto quote=[](std::string& out,const std::string& value) {
+        out.push_back('"');
+        for(unsigned char ch:value) {
+            if(ch=='\\'||ch=='"') { out.push_back('\\'); out.push_back((char)ch); }
+            else if(ch=='\n') out += "\\n";
+            else if(ch=='\r') out += "\\r";
+            else if(ch=='\t') out += "\\t";
+            else out.push_back((char)ch);
+        }
+        out.push_back('"');
+    };
+    std::string out="{";
+    for(size_t i=0;i<keys.size();++i) {
+        if(i) out += ", ";
+        quote(out,keys[i]); out += ": ";
+        const u64 value=m.values.at(keys[i]);
+        if(m.type=='s') quote(out,S(value));
+        else if(m.type=='b') out += N(value)!=0 ? "true" : "false";
+        else {
+            char number[64]; const double d=N(value);
+            if(d==std::floor(d)&&std::fabs(d)<1e15) std::snprintf(number,sizeof number,"%.0f",d);
+            else std::snprintf(number,sizeof number,"%.10g",d);
+            out += number;
+        }
+        if(out.size()>(1u<<26)) fail("map display text is longer than 64 MB");
+    }
+    out += "}";
+    return T(out);
+}
 F(rt_error_div) { fail("division by zero"); }
 F(rt_error_depth) { fail("functions called themselves too deeply (more than 5000 levels)"); }
 F(rt_mod) { if (N(a[1]) == 0) fail("division by zero"); return V(std::fmod(N(a[0]), N(a[1]))); }
@@ -755,6 +813,24 @@ F(rt_list_pop_number) { LitesList& l=getList(a[0]);if(l.type!='n')fail("this lis
 F(rt_list_pop_text) { LitesList& l=getList(a[0]);if(l.type!='s')fail("this list does not contain text");if(l.values.empty())fail("cannot pop from an empty list");u64 v=l.values.back();l.values.pop_back();return v; }
 F(rt_list_remove) { LitesList& l=getList(a[0]);size_t i=listIndex(l,a[1]);l.values.erase(l.values.begin()+i);return 0; }
 F(rt_list_clear) { getList(a[0]).values.clear();return 0; }
+F(rt_list_free) { u64 id=a[0];if(id==0||id>=listHandles.size()||!listHandles[id])fail("this list was never created, or was already freed");delete listHandles[id];listHandles[id]=nullptr;return 0; }
+F(rt_list_clone) { const LitesList& source=getList(a[0]);u64 id=newList();*listHandles[id]=source;return id; }
+F(rt_list_reverse) { LitesList& l=getList(a[0]);std::reverse(l.values.begin(),l.values.end());return 0; }
+static bool listNumberContains(const LitesList& l,u64 v) { return std::find_if(l.values.begin(),l.values.end(),[&](u64 x){return N(x)==N(v);})!=l.values.end(); }
+F(rt_list_contains_number) { const LitesList& l=getList(a[0]);if(l.type&&l.type!='n')fail("this list does not contain numbers");return B(listNumberContains(l,a[1])); }
+F(rt_list_contains_text) { const LitesList& l=getList(a[0]);if(l.type&&l.type!='s')fail("this list does not contain text");return B(std::find_if(l.values.begin(),l.values.end(),[&](u64 x){return S(x)==S(a[1]);})!=l.values.end()); }
+F(rt_list_contains_bool) { const LitesList& l=getList(a[0]);if(l.type&&l.type!='b')fail("this list does not contain booleans");return B(std::find_if(l.values.begin(),l.values.end(),[&](u64 x){return (N(x)!=0)==(N(a[1])!=0);})!=l.values.end()); }
+F(rt_list_index_number) { const LitesList& l=getList(a[0]);if(l.type&&l.type!='n')fail("this list does not contain numbers");for(size_t i=0;i<l.values.size();++i)if(N(l.values[i])==N(a[1]))return V((double)i);return V(-1); }
+F(rt_list_index_text) { const LitesList& l=getList(a[0]);if(l.type&&l.type!='s')fail("this list does not contain text");for(size_t i=0;i<l.values.size();++i)if(S(l.values[i])==S(a[1]))return V((double)i);return V(-1); }
+F(rt_list_sort_number) {
+    LitesList& l=getList(a[0]);if(l.type&&l.type!='n')fail("this list does not contain numbers");
+    std::stable_sort(l.values.begin(),l.values.end(),[](u64 a,u64 b){double x=N(a),y=N(b);if(std::isnan(x))return false;if(std::isnan(y))return true;return x<y;});return 0;
+}
+F(rt_list_sort_text) {
+    LitesList& l=getList(a[0]);if(l.type&&l.type!='s')fail("this list does not contain text");
+    std::stable_sort(l.values.begin(),l.values.end(),[](u64 a,u64 b){return S(a)<S(b);});return 0;
+}
+
 F(rt_list_push_bool) { listPush(a[0],'b',a[1]);return 0; }
 F(rt_list_get_bool) { return listGet(a[0],a[1],'b'); }
 F(rt_list_set_bool) { listSet(a[0],a[1],'b',a[2]);return 0; }

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <chrono>
 #include <thread>
+#include <filesystem>
 #include <random>
 #ifdef _WIN32
 #include <windows.h>
@@ -766,6 +767,37 @@ F(rt_now) { return V(std::chrono::duration<double>(std::chrono::system_clock::no
 F(rt_sleep) { double s = N(a[0]); if (s > 0) std::this_thread::sleep_for(std::chrono::duration<double>(std::min(s, 86400.0))); return 0; }
 F(rt_millis) { return V((double)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()); }
 F(rt_folder) { std::string s = S(a[0]); if (!s.empty() && s.back() != '/' && s.back() != '\\') s += '/'; return T(s); }
+F(rt_file_copy) {
+    std::error_code ec;
+    const bool copied=std::filesystem::copy_file(S(a[0]),S(a[1]),std::filesystem::copy_options::none,ec);
+    if(ec) fail("cannot copy file: %s",ec.message().c_str());
+    return B(copied);
+}
+F(rt_file_move) {
+    std::error_code ec;
+    std::filesystem::rename(S(a[0]),S(a[1]),ec);
+    if(ec) fail("cannot move file: %s",ec.message().c_str());
+    return B(true);
+}
+F(rt_folder_create) {
+    std::error_code ec;
+    const bool created=std::filesystem::create_directories(S(a[0]),ec);
+    if(ec) fail("cannot create folder: %s",ec.message().c_str());
+    return B(created);
+}
+F(rt_folder_exists) {
+    std::error_code ec;
+    const bool exists=std::filesystem::is_directory(S(a[0]),ec);
+    if(ec) fail("cannot inspect folder: %s",ec.message().c_str());
+    return B(exists);
+}
+F(rt_folder_remove) {
+    std::error_code ec;
+    const bool removed=std::filesystem::remove(S(a[0]),ec);
+    if(ec) fail("cannot remove folder (it must be empty): %s",ec.message().c_str());
+    return B(removed);
+}
+
 F(rt_file_read) {
     FILE* f = fopen(S(a[0]).c_str(), "rb"); if (!f) fail("cannot open \"%s\"", S(a[0]).c_str());
     std::string s; char b[4096]; size_t n;

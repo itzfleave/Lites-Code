@@ -111,3 +111,7 @@ The build creates out/lites and out/lites.exe. The GitHub Actions build workflow
 - More compile-time constant folding for arithmetic and literal text expressions.
 
 - Boolean lists and text split/join helpers.
+
+- Maps also support booleans, sorted key/value snapshots and explicit release.
+- Lists support boolean values, search, sorting, reversing, cloning and explicit release.
+- Built-in resolution uses indexed tables to reduce repeated compiler lookup work.

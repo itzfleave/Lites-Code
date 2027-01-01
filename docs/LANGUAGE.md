@@ -144,7 +144,7 @@ Create a dynamic homogeneous list. Choose number or text operations to match its
     list.push.text(var.names, "Alex")
     show list.get.text(var.names, 0)
 
-Operations include create, length, push, insert, get, set, pop, remove, clear, reserve and capacity. Lists contain one value type per list (numbers or text in this release). They can be printed and joined to text. Indexes start at 0. Invalid indexes and empty pops report runtime errors.
+Operations include create, length, push, insert, get, set, pop, remove, clear, reserve and capacity. Lists contain one value type per list (numbers, text or booleans). They can be printed and joined to text. Indexes start at 0. Use list.reserve and list.capacity to manage storage. Invalid indexes and empty pops report runtime errors.
 
 ## 9. Dictionaries
 
@@ -185,7 +185,7 @@ Each case compares the match value with ==. Only the first matching case runs; d
 
 ## 12. Text, time, files and system access
 
-Text: text.length, text.number, text.upper, text.lower, text.trim, text.contains, text.replace, text.slice, text.at, text.index, text.repeat, text.from and text.bool.
+Text: text.length, text.number, text.upper, text.lower, text.trim, text.contains, text.replace, text.slice, text.at, text.index, text.repeat, text.split, text.join, text.from and text.bool.
 
 Time: time.now, time.millis and time.sleep.
 

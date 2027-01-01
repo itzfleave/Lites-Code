@@ -109,3 +109,5 @@ The build creates out/lites and out/lites.exe. The GitHub Actions build workflow
 - Text-keyed dictionaries (maps) with number or text values.
 - List capacity reservation and capacity inspection.
 - More compile-time constant folding for arithmetic and literal text expressions.
+
+- Boolean lists and text split/join helpers.

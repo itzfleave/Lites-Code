@@ -1,6 +1,6 @@
 // lites install / uninstall: per-user, no administrator rights needed.
 #ifdef _WIN32
-#include <shellapi.h>
+#include <shlobj.h>
 
 static std::wstring installDir() {
     const wchar_t* base = _wgetenv(L"LOCALAPPDATA");

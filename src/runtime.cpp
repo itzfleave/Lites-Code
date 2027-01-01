@@ -789,6 +789,7 @@ F(rt_folder_exists) {
     std::error_code ec;
     const std::filesystem::path path(S(a[0]));
     const bool exists=std::filesystem::exists(path,ec);
+    if(ec == std::errc::no_such_file_or_directory || ec == std::errc::not_a_directory) return B(false);
     if(ec) fail("cannot inspect folder: %s",ec.message().c_str());
     if(!exists) return B(false);
     const bool directory=std::filesystem::is_directory(path,ec);

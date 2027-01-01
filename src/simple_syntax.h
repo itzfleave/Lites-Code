@@ -119,6 +119,14 @@ inline std::string normalizeSimpleSyntax(const std::string& source) {
             const std::string condition = trimSimple(clean.substr(4));
             emit(indent + "{when " + equalitySimple(condition) + " do");
             blocks.push_back("when");
+        } else if (startsWordSimple(clean, "enum")) {
+            const enumName = trimSimple(clean.substr(4));
+            if (isBareNameSimple(enumName)) {
+                emit(indent + "enum " + enumName + " {");
+                blocks.push("enum");
+            } else emit(original);
+        } else if (!blocks.empty() && blocks.back() == "enum") {
+            addSemicolon(clean);
         } else if (startsWordSimple(clean, "match")) {
             const std::string expression = trimSimple(clean.substr(5));
             if (!expression.empty()) {

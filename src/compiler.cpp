@@ -59,7 +59,7 @@ std::vector<std::string> FILES;
     throw std::runtime_error(FILES[file] + ":" + std::to_string(line) + ": error: " + m);
 }
 const char* typeName(char t) {
-    switch (t) { case 'n': return "number"; case 'b': return "bool"; case 's': return "text"; case 'i': return "image"; case 'p': return "color"; case 'l': return "list"; default: return "nothing"; }
+    switch (t) { case 'n': return "number"; case 'b': return "bool"; case 's': return "text"; case 'i': return "image"; case 'p': return "color"; case 'l': return "list"; case 'm': return "map"; default: return "nothing"; }
 }
 
 // ---------- lexer ----------
@@ -453,8 +453,26 @@ struct Checker {
                 }
                 return e.type = 'b';
             }
-            if (o == "==" || o == "!=") { if (a != b) bad(); return e.type = 'b'; }
-            if (o == "+" && (a == 's' || b == 's')) return e.type = 's';
+            if (o == "==" || o == "!=") {
+                if (a != b) bad();
+                if (e.kids[0]->k == "str" && e.kids[1]->k == "str") {
+                    bool same = e.kids[0]->s == e.kids[1]->s;
+                    e.k = "bool"; e.num = (o == "==" ? same : !same) ? 1.0 : 0.0; e.kids.clear();
+                } else if (e.kids[0]->k == "num" && e.kids[1]->k == "num") {
+                    bool same = e.kids[0]->num == e.kids[1]->num;
+                    e.k = "bool"; e.num = (o == "==" ? same : !same) ? 1.0 : 0.0; e.kids.clear();
+                } else if (e.kids[0]->k == "bool" && e.kids[1]->k == "bool") {
+                    bool same = e.kids[0]->num == e.kids[1]->num;
+                    e.k = "bool"; e.num = (o == "==" ? same : !same) ? 1.0 : 0.0; e.kids.clear();
+                }
+                return e.type = 'b';
+            }
+            if (o == "+" && (a == 's' || b == 's')) {
+                if (e.kids[0]->k == "str" && e.kids[1]->k == "str") {
+                    e.s = e.kids[0]->s + e.kids[1]->s; e.k = "str"; e.kids.clear();
+                }
+                return e.type = 's';
+            }
             if (a != 'n' || b != 'n') bad();
             bool isCmp = (o == ">" || o == "<" || o == ">=" || o == "<=");
             if (e.kids[0]->k == "num" && e.kids[1]->k == "num") {
@@ -464,13 +482,13 @@ struct Checker {
                     e.k = "bool"; e.num = r ? 1.0 : 0.0; e.kids.clear();
                     return e.type = 'b';
                 }
-                if (o == "+" || o == "-" || o == "*" || (o == "/" && rv != 0)) {
-                    double r = o == "+" ? lv + rv : o == "-" ? lv - rv : o == "*" ? lv * rv : lv / rv;
+                if (o == "+" || o == "-" || o == "*" || (o == "/" && rv != 0) || (o == "%" && rv != 0)) {
+                    double r = o == "+" ? lv + rv : o == "-" ? lv - rv : o == "*" ? lv * rv : o == "/" ? lv / rv : std::fmod(lv, rv);
                     e.k = "num"; e.num = r; e.kids.clear();
                     return e.type = 'n';
                 }
             }
-            return e.type = isCmp ? 'b' : 'n';
+
         }
         if (e.k == "call") {
             auto it = funcs.find(e.s);
@@ -621,7 +639,7 @@ struct Gen {
     void libRax(const char* sym) { push(); int s = reserve(1); b({0x48, 0x8B, 0x84, 0x24}); d32(8 * s); arg(0); finishLib(rtIndex(sym), s); popRcx(); }
     void toText(char t) {
         if (t == 'n') libRax("rt_num_text"); else if (t == 'b') libRax("rt_bool_text");
-        else if (t == 'p') libRax("rt_pixel_text"); else if (t == 'i') libRax("rt_image_text"); else if (t == 'l') libRax("rt_list_text");
+        else if (t == 'p') libRax("rt_pixel_text"); else if (t == 'i') libRax("rt_image_text"); else if (t == 'l') libRax("rt_list_text"); else if (t == 'm') libRax("rt_map_text");
     }
     // rax = left, rcx = right -> call a two-value library function
     void pair(const char* sym) {

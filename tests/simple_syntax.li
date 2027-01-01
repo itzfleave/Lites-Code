@@ -232,3 +232,23 @@ test.expect(file.read(var.moved_file) == "Lites file utilities", "moved file con
 file.delete(var.source_file)
 file.delete(var.moved_file)
 test.expect(folder.remove(var.test_folder), "empty folder removal works")
+
+
+// Functions support trailing optional parameters with constant defaults.
+fn.power (var.base, var.exponent = 2)
+    return math.pow(var.base, var.exponent)
+end
+test.expect(power(5) == 25, "function default number is used")
+test.expect(power(3, 3) == 27, "explicit function argument overrides default")
+
+fn.greeting (var.name, var.prefix = "Hello")
+    return var.prefix + ", " + var.name
+end
+test.expect(greeting("Lites") == "Hello, Lites", "function default text is inferred")
+test.expect(greeting("Lites", "Welcome") == "Welcome, Lites", "function default can be overridden")
+
+fn.is_enabled (var.enabled = true)
+    return var.enabled
+end
+test.expect(is_enabled(), "function default boolean works")
+test.expect(not is_enabled(false), "explicit boolean overrides default")

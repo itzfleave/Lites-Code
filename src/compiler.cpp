@@ -226,6 +226,12 @@ struct Parser {
         }
     }
     P expr() { return binary(0); }
+    bool constantDefault(const Node& value) const {
+        if (value.k == "num" || value.k == "bool" || value.k == "str" || value.k == "color") return true;
+        if (value.k == "neg" || value.k == "not") return value.kids.size() == 1 && constantDefault(*value.kids[0]);
+        if (value.k == "bin") return value.kids.size() == 2 && constantDefault(*value.kids[0]) && constantDefault(*value.kids[1]);
+        return false;
+    }
     P block() {
         Deep d(*this);
         P b = node("block"); need("{");
@@ -410,7 +416,24 @@ struct Parser {
                 pendingPlugins.push_back(std::move(pl));
             } else if (isFunctionDef()) {
                 Func fn; fn.line = cur().line; fn.file = file; i += 2; fn.name = name(); need("(");
-                if (!eat(")")) { do { need("var"); fn.params.push_back(variable()); } while (eat(",")); need(")"); }
+                if (!eat(")")) {
+                    bool sawDefault = false;
+                    do {
+                        need("var");
+                        P parameter = variable();
+                        if (eat("=")) {
+                            sawDefault = true;
+                            P defaultValue = expr();
+                            if (!constantDefault(*defaultValue))
+                                err(file, defaultValue->line, "default parameters must use literal or constant expressions");
+                            parameter->kids.push_back(std::move(defaultValue));
+                        } else if (sawDefault) {
+                            err(file, cur().line, "parameters without defaults must come before default parameters");
+                        }
+                        fn.params.push_back(std::move(parameter));
+                    } while (eat(","));
+                    need(")");
+                }
                 fn.body = block();
                 if (funcs.count(fn.name)) err(file, fn.line, "fn." + fn.name + " is defined twice");
                 funcs[fn.name] = std::move(fn);
@@ -460,7 +483,14 @@ struct Checker {
         std::map<std::string, Var> mine; locals = &mine; fn = &f; loops = 0;
         for (auto& p : f.params) {
             if (mine.count(p->s)) err(p->file, p->line, "two parameters are named var." + p->s);
-            p->type = p->decl ? p->decl : 'n';
+            char parameterType = p->decl ? p->decl : 'n';
+            if (!p->kids.empty()) {
+                const char defaultType = value(*p->kids[0]);
+                if (p->decl && p->decl != defaultType)
+                    err(p->file, p->line, "default value for var." + p->s + " needs a " + typeName(p->decl) + ", but is a " + typeName(defaultType));
+                if (!p->decl) parameterType = defaultType;
+            }
+            p->type = parameterType;
             mine[p->s] = {p->type, f.nlocals++};
         }
         if (!givesValue(*f.body)) f.ret = 'v';   // known up front, so recursion checks correctly
@@ -545,9 +575,12 @@ struct Checker {
             auto it = funcs.find(e.s);
             if (it == funcs.end()) err(e.file, e.line, "there is no function fn." + e.s);
             Func& f = it->second;
-            if (e.kids.size() != f.params.size()) err(e.file, e.line, "fn." + e.s + " takes " + std::to_string(f.params.size()) + " value(s)");
-            for (size_t i = 0; i < e.kids.size(); i++) want(*e.kids[i], f.params[i]->decl ? f.params[i]->decl : 'n', "fn." + e.s);
+            size_t required = f.params.size();
+            while (required > 0 && !f.params[required - 1]->kids.empty()) --required;
+            if (e.kids.size() < required || e.kids.size() > f.params.size())
+                err(e.file, e.line, "fn." + e.s + " takes " + std::to_string(required) + " to " + std::to_string(f.params.size()) + " value(s)");
             function(f);
+            for (size_t i = 0; i < e.kids.size(); i++) want(*e.kids[i], f.params[i]->type, "fn." + e.s);
             if (f.state == 1 && !f.ret) f.ret = 'n';       // recursion before any return: assume number
             return e.type = f.ret;
         }
@@ -773,8 +806,12 @@ struct Gen {
         }
         if (e.k == "call") {
             Func& f = funcs.at(e.s);
-            int s = reserve((int)e.kids.size());
-            for (size_t i = 0; i < e.kids.size(); i++) { expr(*e.kids[i]); arg((int)i); }
+            int s = reserve((int)f.params.size());
+            for (size_t i = 0; i < f.params.size(); i++) {
+                if (i < e.kids.size()) expr(*e.kids[i]);
+                else expr(*f.params[i]->kids[0]);
+                arg((int)i);
+            }
             fixups.push_back({jump({0xE8}), &f});
             release(s); return;
         }

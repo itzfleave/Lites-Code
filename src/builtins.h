@@ -62,10 +62,24 @@
  X("list.pop.text", rt_list_pop_text, "l", 's') \
  X("list.remove", rt_list_remove, "ln", 'v') \
  X("list.clear", rt_list_clear, "l", 'v') \
+ X("list.free", rt_list_free, "l", 'v') \
+ X("list.clone", rt_list_clone, "l", 'l') \
+ X("list.reverse", rt_list_reverse, "l", 'v') \
+ X("list.contains.number", rt_list_contains_number, "ln", 'b') \
+ X("list.contains.text", rt_list_contains_text, "ls", 'b') \
+ X("list.contains.bool", rt_list_contains_bool, "lb", 'b') \
+ X("list.index.number", rt_list_index_number, "ln", 'n') \
+ X("list.index.text", rt_list_index_text, "ls", 'n') \
+ X("list.sort.number", rt_list_sort_number, "l", 'v') \
+ X("list.sort.text", rt_list_sort_text, "l", 'v') \
  X("list.push.bool", rt_list_push_bool, "lb", 'v') \
  X("list.get.bool", rt_list_get_bool, "ln", 'b') \
  X("list.set.bool", rt_list_set_bool, "lnb", 'v') \
  X("list.pop.bool", rt_list_pop_bool, "l", 'b') \
+ X("array.push.bool", rt_list_push_bool, "lb", 'v') \
+ X("array.get.bool", rt_list_get_bool, "ln", 'b') \
+ X("array.set.bool", rt_list_set_bool, "lnb", 'v') \
+ X("array.pop.bool", rt_list_pop_bool, "l", 'b') \
  X("list.reserve", rt_list_reserve, "ln", 'v') \
  X("list.capacity", rt_list_capacity, "l", 'n') \
  X("map.create", rt_map_create, "", 'm') \
@@ -73,10 +87,17 @@
  X("map.has", rt_map_has, "ms", 'b') \
  X("map.set.number", rt_map_set_number, "msn", 'v') \
  X("map.set.text", rt_map_set_text, "mss", 'v') \
+ X("map.set.bool", rt_map_set_bool, "msb", 'v') \
  X("map.get.number", rt_map_get_number, "ms", 'n') \
  X("map.get.text", rt_map_get_text, "ms", 's') \
+ X("map.get.bool", rt_map_get_bool, "ms", 'b') \
+ X("map.keys", rt_map_keys, "m", 'l') \
+ X("map.values.number", rt_map_values_number, "m", 'l') \
+ X("map.values.text", rt_map_values_text, "m", 'l') \
+ X("map.values.bool", rt_map_values_bool, "m", 'l') \
  X("map.remove", rt_map_remove, "ms", 'b') \
  X("map.clear", rt_map_clear, "m", 'v') \
+ X("map.free", rt_map_free, "m", 'v') \
  X("array.create", rt_list_create, "", 'l') \
  X("array.length", rt_list_length, "l", 'n') \
  X("array.push.number", rt_list_push_number, "ln", 'v') \

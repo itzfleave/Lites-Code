@@ -132,6 +132,39 @@ static LitesList& getList(u64 id) { if (id == 0 || id >= listHandles.size() || !
 static u64 newList() { size_t id=listHandles.size();listHandles.push_back(new LitesList());return (u64)id; }
 static void checkListType(LitesList& l,char t) { if(l.type&&l.type!=t)fail("a list cannot mix text and number values");if(!l.type)l.type=t; }
 static size_t listIndex(LitesList& l,u64 v) { double d=N(v);if(!std::isfinite(d)||d<0||d>=(double)l.values.size()||std::floor(d)!=d)fail("list index is outside the list");return (size_t)d; }
+// ---------- dynamic maps / dictionaries ----------
+struct LitesMap { char type = 0; std::unordered_map<std::string, u64> values; };
+static std::vector<LitesMap*> mapHandles(1, nullptr);
+static LitesMap& getMap(u64 id) {
+    if (id == 0 || id >= mapHandles.size() || !mapHandles[id]) fail("this map was never created");
+    return *mapHandles[id];
+}
+static u64 newMap() {
+    size_t id = mapHandles.size();
+    mapHandles.push_back(new LitesMap());
+    return (u64)id;
+}
+static void checkMapType(LitesMap& m, char t) {
+    if (m.type && m.type != t) fail("a map cannot mix text and number values");
+    if (!m.type) m.type = t;
+}
+static u64 mapGet(u64 id, const std::string& key, char t) {
+    LitesMap& m = getMap(id);
+    if (m.type != t) fail("this map contains a different value type");
+    auto it = m.values.find(key);
+    if (it == m.values.end()) fail("map key was not found");
+    return it->second;
+}
+F(rt_map_create) { return newMap(); }
+F(rt_map_length) { return V((double)getMap(a[0]).values.size()); }
+F(rt_map_has) { LitesMap& m=getMap(a[0]);return B(m.values.find(S(a[1])) != m.values.end()); }
+F(rt_map_set_number) { LitesMap& m=getMap(a[0]);checkMapType(m,'n');m.values[S(a[1])]=a[2];return 0; }
+F(rt_map_set_text) { LitesMap& m=getMap(a[0]);checkMapType(m,'s');m.values[S(a[1])]=a[2];return 0; }
+F(rt_map_get_number) { return mapGet(a[0],S(a[1]),'n'); }
+F(rt_map_get_text) { return mapGet(a[0],S(a[1]),'s'); }
+F(rt_map_remove) { LitesMap& m=getMap(a[0]);return B(m.values.erase(S(a[1])) != 0); }
+F(rt_map_clear) { getMap(a[0]).values.clear();return 0; }
+F(rt_map_text) { const LitesMap& m=getMap(a[0]);return T(std::string("{map: ")+std::to_string(m.values.size())+" entries}"); }
 // ---------- window ----------
 static std::string title = "Lites";
 static bool winOpen = false, quitting = false, everOpened = false, usedGameLoop = false, updated = false;
@@ -721,6 +754,8 @@ F(rt_list_pop_number) { LitesList& l=getList(a[0]);if(l.type!='n')fail("this lis
 F(rt_list_pop_text) { LitesList& l=getList(a[0]);if(l.type!='s')fail("this list does not contain text");if(l.values.empty())fail("cannot pop from an empty list");u64 v=l.values.back();l.values.pop_back();return v; }
 F(rt_list_remove) { LitesList& l=getList(a[0]);size_t i=listIndex(l,a[1]);l.values.erase(l.values.begin()+i);return 0; }
 F(rt_list_clear) { getList(a[0]).values.clear();return 0; }
+F(rt_list_reserve) { LitesList& l=getList(a[0]);int n=I(a[1]);if(n<0||n>10000000)fail("list.reserve needs 0 to 10000000");l.values.reserve((size_t)n);return 0; }
+F(rt_list_capacity) { return V((double)getList(a[0]).values.capacity()); }
 // Bit operations use exact integers in the IEEE-754 safe-integer range.
 static int64_t bitArgument(u64 v) { double d=N(v);if(!std::isfinite(d)||std::floor(d)!=d||d< -9007199254740991.0||d>9007199254740991.0)fail("bit operations need exact whole numbers between -9007199254740991 and 9007199254740991");return (int64_t)d; }
 static u64 bitResult(int64_t v) { if(v< -9007199254740991LL||v>9007199254740991LL)fail("bitwise result is outside the exact integer range");return V((double)v); }

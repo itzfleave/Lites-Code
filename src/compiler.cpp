@@ -139,6 +139,7 @@ struct Parser {
     std::set<std::string>& used;
     std::vector<Plugin>& pendingPlugins;
     int depth = 0;
+    std::map<std::string, double> enumValues;
     Parser(std::map<std::string, Func>& f, std::set<std::string>& u, std::vector<Plugin>& pl) : file(0), funcs(f), used(u), pendingPlugins(pl) {}
     const Tok& cur() { return t[i]; }
     bool is(const char* s, int ahead = 0) { const Tok& k = t[std::min(i + ahead, t.size() - 1)]; return (k.kind == 1 || k.kind == 4) && k.s == s; }
@@ -186,6 +187,8 @@ struct Parser {
             static const std::map<std::string, uint32_t> colors = {{"color.black", 0xff000000u}, {"color.white", 0xffffffffu}, {"color.red", 0xff0000ffu},
                 {"color.green", 0xff00ff00u}, {"color.blue", 0xffff0000u}, {"color.yellow", 0xff00ffffu}, {"color.gray", 0xff808080u}, {"color.transparent", 0}};
             if (colors.count(full)) { P n = node("color", k.line); n->num = colors.at(full); return n; }
+            auto enumValue = enumValues.find(full);
+            if (enumValue != enumValues.end()) { P n = node("num", k.line); n->num = enumValue->second; return n; }
             bool unqualifiedBuiltin = false;
             if (full.find('.') == std::string::npos) {
                 unqualifiedBuiltin = builtinCandidates().find(full) != builtinCandidates().end();
@@ -305,7 +308,33 @@ struct Parser {
         used.insert(fs::weakly_canonical(path).string());
         t = lex(src, file); i = 0;
         while (cur().kind) {
-            if (eat("use")) {
+            if (eat("enum")) {
+                const int enumLine = t[i - 1].line;
+                const std::string enumName = name();
+                need("{");
+                int64_t nextValue = 0;
+                while (!eat("}")) {
+                    if (cur().kind == 0) err(file, enumLine, "this enum is missing its closing '}'");
+                    const int memberLine = cur().line;
+                    const std::string member = name();
+                    int64_t value = nextValue;
+                    if (eat("=")) {
+                        bool negative = eat("-");
+                        if (cur().kind != 2) err(file, memberLine, "enum values must be whole numbers");
+                        const double raw = t[i++].num * (negative ? -1.0 : 1.0);
+                        if (!std::isfinite(raw) || std::floor(raw) != raw ||
+                            raw < -9007199254740991.0 || raw > 9007199254740991.0)
+                            err(file, memberLine, "enum values must be exact whole numbers");
+                        value = (int64_t)raw;
+                    }
+                    need(";");
+                    const std::string fullName = enumName + "." + member;
+                    if (enumValues.count(fullName)) err(file, memberLine, "enum value " + fullName + " is defined twice");
+                    enumValues.emplace(fullName, (double)value);
+                    if (value == 9007199254740991LL) nextValue = value;
+                    else nextValue = value + 1;
+                }
+            } else if (eat("use")) {
                 int line = cur().line;
                 std::string next;
                 if (cur().kind == 3) {

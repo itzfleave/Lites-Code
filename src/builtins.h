@@ -61,6 +61,17 @@
  X("list.pop.text", rt_list_pop_text, "l", 's') \
  X("list.remove", rt_list_remove, "ln", 'v') \
  X("list.clear", rt_list_clear, "l", 'v') \
+ X("list.reserve", rt_list_reserve, "ln", 'v') \
+ X("list.capacity", rt_list_capacity, "l", 'n') \
+ X("map.create", rt_map_create, "", 'm') \
+ X("map.length", rt_map_length, "m", 'n') \
+ X("map.has", rt_map_has, "ms", 'b') \
+ X("map.set.number", rt_map_set_number, "msn", 'v') \
+ X("map.set.text", rt_map_set_text, "mss", 'v') \
+ X("map.get.number", rt_map_get_number, "ms", 'n') \
+ X("map.get.text", rt_map_get_text, "ms", 's') \
+ X("map.remove", rt_map_remove, "ms", 'b') \
+ X("map.clear", rt_map_clear, "m", 'v') \
  X("array.create", rt_list_create, "", 'l') \
  X("array.length", rt_list_length, "l", 'n') \
  X("array.push.number", rt_list_push_number, "ln", 'v') \

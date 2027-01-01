@@ -2,7 +2,7 @@
 // Types: n number, b bool, s text, i image, p color/pixel, v nothing
 #define BUILTINS(X) \
  X("", rt_error_div, "", 'v') X("", rt_error_depth, "", 'v') X("", rt_mod, "nn", 'n') \
- X("", rt_num_text, "n", 's') X("", rt_bool_text, "b", 's') X("", rt_pixel_text, "p", 's') X("", rt_image_text, "i", 's') X("", rt_list_text, "l", 's') \
+ X("", rt_num_text, "n", 's') X("", rt_bool_text, "b", 's') X("", rt_pixel_text, "p", 's') X("", rt_image_text, "i", 's') X("", rt_list_text, "l", 's') X("", rt_map_text, "m", 's') \
  X("", rt_concat, "ss", 's') X("", rt_text_eq, "ss", 'b') X("", rt_print, "s", 'v') \
  X("", rt_game_running, "", 'b') X("", rt_field, "pn", 'n') X("", rt_set_field, "pnn", 'p') \
  X("color.rgb", rt_rgb, "nnn", 'p') X("color.rgba", rt_rgba, "nnnn", 'p') \

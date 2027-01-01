@@ -241,7 +241,7 @@ end
 test.expect(power(5) == 25, "function default number is used")
 test.expect(power(3, 3) == 27, "explicit function argument overrides default")
 
-fn.greeting (var.name, var.prefix = "Hello")
+fn.greeting (var.text.name, var.text.prefix = "Hello")
     return var.prefix + ", " + var.name
 end
 test.expect(greeting("Lites") == "Hello, Lites", "function default text is inferred")

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds lites (Linux) and lites.exe (Windows) on Linux. Needs g++, mingw-w64, python3, libX11 headers.
+# Builds lites (Linux) and lites.exe (Windows) on Linux. Needs g++, mingw-w64, python3, libx11-dev.
 set -e
 cd "$(dirname "$0")"
 mkdir -p out
@@ -15,5 +15,5 @@ with open('out/stubs.h', 'w') as f:
         f.write('static const unsigned char %s[] = {%s};\n' % (name, ','.join(map(str, data))))
 PY
 g++ $FLAGS -Iout src/compiler.cpp src/cli.cpp -o out/lites -static-libstdc++ -static-libgcc -s
-$MINGW-g++ $FLAGS -Iout src/compiler.cpp src/cli.cpp out/app.o -o out/lites.exe -static -lgdi32 -luser32 -lcomdlg32 -ladvapi32 -Wl,--stack,16777216 -s
+$MINGW-g++ $FLAGS -Iout src/compiler.cpp src/cli.cpp out/app.o -o out/lites.exe -static -lgdi32 -luser32 -lcomdlg32 -ladvapi32 -lshell32 -Wl,--stack,16777216 -s
 echo "built out/lites and out/lites.exe"

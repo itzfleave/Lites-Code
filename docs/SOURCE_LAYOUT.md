@@ -3,6 +3,7 @@
 ## Folders
 
 - src/ — compiler, parser, native code generator, runtime, CLI, Studio and simple-syntax normalizer.
+- assets/ — Lites application icon used by the Windows resource build.
 - include/ — public C++ helpers for native library authors.
 - libs/ — built-in or user-installed library folders.
 - examples/ — beginner-friendly example programs.
@@ -19,6 +20,7 @@
 - src/builtins.h — built-in function table.
 - src/cli.cpp — lites command-line interface.
 - src/studio.h — Windows Lites Studio UI.
+- src/install.h — per-user PATH and Windows .li file-association setup.
 - include/lites_plugin.h — public plugin interface.
 
 ## How compilation works

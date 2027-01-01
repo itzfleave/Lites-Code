@@ -1,14 +1,27 @@
+![Lites logo](assets/lites.png)
+
 # Lites 0.2
 
 **Simple to read. Powerful to build. Fast to run.**
 
-Lites is a small compiled programming language. Its beginner-friendly syntax is designed to read almost like plain instructions, while the compiler keeps the existing native-code backend and the language's growing standard library.
+Lites is a compiled programming language designed for Python-level readability without toy-sized limits. Its syntax aims to be approachable and easy to scan, while its organized compiler, native-code backend, and growing standard library provide room for serious projects.
 
-Programs use the .li file extension.
+Programs use the `.li` file extension.
+
+## Install on Windows
+
+1. Extract the Lites folder.
+2. Open Command Prompt in that folder and run:
+
+       lites.exe install
+
+This installs Lites for the current Windows user, adds its `bin` folder to PATH, and registers `.li` files to use the Lites icon and open in Lites Studio. It does not require administrator rights. Open a **new** Command Prompt after installation.
+
+To remove the PATH entry and Lites file association later, run `lites uninstall` before deleting `%LOCALAPPDATA%\Lites`.
 
 ## Quick start
 
-On Windows, unzip the Lites folder and open Command Prompt in your project:
+Open Command Prompt in your project:
 
     lites new MyFirstApp
     cd MyFirstApp
@@ -19,7 +32,7 @@ A first program:
 
     show "Hello from Lites!"
 
-Save that as hello.li, then run:
+Save that as `hello.li`, then run:
 
     lites run hello.li
 
@@ -59,17 +72,18 @@ You do not need to type semicolons or braces in the new syntax.
 | lites check [file.li] | Check a program without running it |
 | lites studio [file.li] | Open Lites Studio |
 | lites install NAME | Install a library |
+| lites install | Add Lites to PATH and register `.li` files on Windows |
 | lites list | List installed libraries |
 | lites help | Show command help |
 
 ## Design principles
 
-- **Readable first:** indentation and clear words replace most punctuation.
-- **One clear way:** common tasks have simple, consistent forms.
-- **Power underneath:** advanced libraries and native plugins remain available.
-- **Fast by design:** the compiler continues to generate x86-64 machine code.
+- **Python-like readability:** common code should be easy to learn, write, and scan; Lites does not need to imitate Python exactly.
+- **Not toy-sized:** approachable syntax sits on top of expressive language features, libraries, and native plugins.
+- **Organized and consistent:** related features follow predictable patterns instead of accumulating unrelated syntax.
+- **Fast by design:** the compiler generates x86-64 machine code.
 - **Flexible:** types are inferred from the first value, with optional explicit types.
-- **Compatibility:** existing brace-and-semicolon .li files continue to work.
+- **Compatibility:** existing brace-and-semicolon `.li` files continue to work.
 
 ## What is implemented today
 
@@ -83,7 +97,7 @@ You do not need to type semicolons or braces in the new syntax.
 
 **Not implemented yet:** 3D rendering, video processing, GPU compute, parallel loops, a full desktop-widget toolkit, networking, an optimizing compiler and a built-in debugger/profiler. These are planned areas, not features that this version claims to provide.
 
-See docs/LANGUAGE.md for the language guide and docs/LIBRARIES.md for libraries.
+See `docs/LANGUAGE.md` for the language guide and `docs/LIBRARIES.md` for libraries.
 
 ## Build from source
 
@@ -91,29 +105,26 @@ On Linux, install g++, mingw-w64, python3 and libx11-dev, then run:
 
     ./build.sh
 
-The build creates out/lites and out/lites.exe. The GitHub Actions build workflow also checks the beginner-syntax regression test and refreshes the checked-in Windows executable when a source change is pushed to main.
+The build creates `out/lites` and `out/lites.exe`. The Windows compiler and standalone Windows runtime both include the Lites application icon. The GitHub Actions build workflow also checks the beginner-syntax regression test and refreshes the checked-in Windows executable when a source change is pushed to `main`.
 
 ## Repository layout
 
-- src/ — compiler, parser, runtime, CLI, Studio and surface-syntax normalizer.
-- include/ — public C++ header for native plugins.
-- libs/ — libraries that ship with or are installed for Lites.
-- examples/ — small programs written in the beginner-friendly syntax.
-- tests/ — regression programs.
-- docs/ — language, library and contributor documentation.
-- third_party/ — bundled third-party image headers.
-
+- `src/` — compiler, parser, runtime, CLI, Studio and surface-syntax normalizer.
+- `assets/` — Lites application icon and preview.
+- `include/` — public C++ header for native plugins.
+- `libs/` — libraries that ship with or are installed for Lites.
+- `examples/` — small programs written in the beginner-friendly syntax.
+- `tests/` — regression programs.
+- `docs/` — language, library and contributor documentation.
+- `third_party/` — bundled third-party image headers.
 
 ## Recent language additions
 
 - Text-keyed dictionaries (maps) with number or text values.
 - List capacity reservation and capacity inspection.
 - More compile-time constant folding for arithmetic and literal text expressions.
-
 - Boolean lists and text split/join helpers.
-
 - Maps also support booleans, sorted key/value snapshots and explicit release.
 - Lists support boolean values, search, sorting, reversing, cloning and explicit release.
 - Built-in resolution uses indexed tables to reduce repeated compiler lookup work.
-
 - Enums with implicit or explicit numeric values, optional function parameters, and file/folder copy/move/create/remove utilities.

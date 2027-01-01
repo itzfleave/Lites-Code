@@ -93,3 +93,33 @@ test.expect(var.command_result == "Running", "match case selection works")
 var.words_text = "Words: " + var.words
 test.expect(var.words_text == "Words: [\"Lites\", \"works\"]", "lists convert to text")
 show var.words
+
+ 
+// Dictionaries (maps) use text keys and homogeneous number or text values.
+var.scores = map.create()
+map.set.number(var.scores, "Ava", 12)
+map.set.number(var.scores, "Kai", 19)
+test.expect(map.length(var.scores) == 2, "map length works")
+test.expect(map.has(var.scores, "Ava"), "map key lookup works")
+test.expect(map.get.number(var.scores, "Kai") == 19, "number map values work")
+test.expect(map.remove(var.scores, "Ava"), "map remove reports success")
+test.expect(not map.has(var.scores, "Ava"), "removed map key is absent")
+map.clear(var.scores)
+test.expect(map.length(var.scores) == 0, "map clear works")
+var.labels = map.create()
+map.set.text(var.labels, "mode", "survival")
+test.expect(map.get.text(var.labels, "mode") == "survival", "text map values work")
+var.map_text = "Settings: " + var.labels
+test.expect(text.contains(var.map_text, "map: 1 entries"), "maps convert to readable text")
+
+// Reserve list storage to reduce repeated allocations.
+var.buffer = list.create()
+list.reserve(var.buffer, 128)
+test.expect(list.capacity(var.buffer) >= 128, "list reserve works")
+list.push.number(var.buffer, 5)
+test.expect(list.get.number(var.buffer, 0) == 5, "reserved lists retain values")
+
+// Additional compile-time folding checks.
+test.expect(7 % 4 == 3, "constant remainder is folded correctly")
+test.expect("lites" == "lites", "constant text equality is folded correctly")
+test.expect("li" + "tes" == "lites", "constant text concatenation is folded correctly")

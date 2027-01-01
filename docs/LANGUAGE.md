@@ -101,7 +101,7 @@ Call a function without parameters by writing its name:
 
     greet
 
-Functions can receive variables:
+Functions can receive variables and trailing parameters can have constant defaults:
 
     fn.add (var.a, var.b)
         return var.a + var.b
@@ -110,7 +110,14 @@ Functions can receive variables:
     var.total = add(20, 22)
     show var.total
 
-Parentheses are used when a function needs values. Parameters and local variables use the same var. rule.
+    fn.power (var.base, var.exponent = 2)
+        return math.pow(var.base, var.exponent)
+    end
+
+    show power(5)  // uses the default exponent
+    show power(5, 3)  // supplies an exponent
+
+Parentheses are used when a function needs values. Default parameters must come last and use literal or constant expressions. Their types are inferred from the default unless explicitly declared. Parameters and local variables use the same var. rule.
 
 Functions are defined at the top level of a file. Top-level variables are global; variables created inside a function are local unless they refer to an existing global.
 

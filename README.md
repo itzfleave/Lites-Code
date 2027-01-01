@@ -115,3 +115,5 @@ The build creates out/lites and out/lites.exe. The GitHub Actions build workflow
 - Maps also support booleans, sorted key/value snapshots and explicit release.
 - Lists support boolean values, search, sorting, reversing, cloning and explicit release.
 - Built-in resolution uses indexed tables to reduce repeated compiler lookup work.
+
+- Enums with implicit or explicit numeric values, optional function parameters, and file/folder copy/move/create/remove utilities.

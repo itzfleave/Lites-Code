@@ -191,3 +191,44 @@ list.free(var.bool_items)
 map.free(var.labels)
 map.free(var.options)
 map.free(var.scores)
+
+
+// Enums become compile-time numeric constants.
+enum Direction
+    North
+    East
+    South = 5
+    West
+end
+test.expect(Direction.North == 0, "enum starts at zero")
+test.expect(Direction.East == 1, "enum values increment")
+test.expect(Direction.South == 5, "enum can use an explicit value")
+test.expect(Direction.West == 6, "enum increments after an explicit value")
+var.heading = Direction.East
+test.expect(var.heading == 1, "enum constants can be assigned to variables")
+
+// File and folder utilities use filesystem-safe error reporting.
+var.test_folder = "out/lites_test_folder"
+when folder.exists(var.test_folder)
+    folder.remove(var.test_folder)
+end
+test.expect(folder.create(var.test_folder), "folder creation works")
+test.expect(folder.exists(var.test_folder), "folder existence works")
+var.source_file = "out/lites_test_source.txt"
+var.copy_file = "out/lites_test_copy.txt"
+var.moved_file = "out/lites_test_moved.txt"
+file.write(var.source_file, "Lites file utilities")
+when file.exists(var.copy_file)
+    file.delete(var.copy_file)
+end
+when file.exists(var.moved_file)
+    file.delete(var.moved_file)
+end
+test.expect(file.copy(var.source_file, var.copy_file), "file copy works")
+test.expect(file.exists(var.copy_file), "copied file exists")
+test.expect(file.move(var.copy_file, var.moved_file), "file move works")
+test.expect(not file.exists(var.copy_file), "moved source no longer exists")
+test.expect(file.read(var.moved_file) == "Lites file utilities", "moved file contents remain intact")
+file.delete(var.source_file)
+file.delete(var.moved_file)
+test.expect(folder.remove(var.test_folder), "empty folder removal works")

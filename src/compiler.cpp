@@ -469,7 +469,7 @@ struct Checker {
             }
             if (o == "+" && (a == 's' || b == 's')) {
                 if (e.kids[0]->k == "str" && e.kids[1]->k == "str") {
-                    e.s = e.kids[0]->s + e.kids[1]->s; e.k = "str"; e.kids.clear();
+                    e.s = e.kids[0]->s + e.kids[1]->s; e.k = "str"; e.slot = (int)strings.size(); strings.push_back(e.s); e.kids.clear();
                 }
                 return e.type = 's';
             }

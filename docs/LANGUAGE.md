@@ -144,7 +144,7 @@ Create a dynamic homogeneous list. Choose number or text operations to match its
     list.push.text(var.names, "Alex")
     show list.get.text(var.names, 0)
 
-Operations include create, length, push, insert, get, set, pop, remove, clear, reserve and capacity. Lists contain one value type per list (numbers, text or booleans). They can be printed and joined to text. Indexes start at 0. Use list.reserve and list.capacity to manage storage. Invalid indexes and empty pops report runtime errors.
+Operations include create, length, push, insert, get, set, pop, remove, clear, reserve and capacity. Lists contain one value type per list (numbers, text or booleans). They can be searched, sorted, reversed, copied, printed and joined to text. Indexes start at 0. Use list.reserve and list.capacity to manage storage. Use list.free when a large collection is no longer needed. Invalid indexes and empty pops report runtime errors.
 
 ## 9. Dictionaries
 
@@ -158,7 +158,7 @@ Maps store values under text keys. Each map contains either numbers or text:
     map.set.text(var.settings, "theme", "dark")
     show map.get.text(var.settings, "theme")
 
-Use map.has, map.length, map.remove and map.clear. Reading a missing key or using the wrong value type reports a runtime error. Map keys are text and values are homogeneous.
+Use map.has, map.length, map.remove, map.clear, map.keys and map.values.number/text/bool. Maps also support boolean values. Keys and snapshots of values are returned in sorted key order. Use map.free to release a map when finished. Reading a missing key or using the wrong value type reports a runtime error. Map keys are text and values are homogeneous.
 
 ## 10. Bitwise operations
 
@@ -256,4 +256,4 @@ New programs can omit semicolons and braces. when, else, repeat, while, fn. and 
 
 ## 18. Current limits
 
-The current implementation generates x86-64 machine code and has a small runtime. Programs are single-threaded; recursion is limited to 5000 calls. Images must be freed when no longer needed. There is no 3D renderer, video editor, GPU compute, parallel loop system, network stack, advanced UI toolkit, optimizer, debugger or profiler in this release. Those capabilities can be added in later stages without changing the beginner syntax.
+The current implementation generates x86-64 machine code and has a small runtime. Programs are single-threaded; recursion is limited to 5000 calls. Images must be freed when no longer needed. There is no 3D renderer, video editor, GPU compute, parallel loop system, network stack, advanced UI toolkit, debugger or profiler in this release. The compiler performs constant folding for supported literal arithmetic, comparisons and text operations, and resolves built-ins through indexed lookup tables. These changes improve compile-time work but have not yet been benchmarked as a runtime speedup. Those capabilities can be added in later stages without changing the beginner syntax.

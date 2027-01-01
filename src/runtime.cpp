@@ -754,6 +754,37 @@ F(rt_list_pop_number) { LitesList& l=getList(a[0]);if(l.type!='n')fail("this lis
 F(rt_list_pop_text) { LitesList& l=getList(a[0]);if(l.type!='s')fail("this list does not contain text");if(l.values.empty())fail("cannot pop from an empty list");u64 v=l.values.back();l.values.pop_back();return v; }
 F(rt_list_remove) { LitesList& l=getList(a[0]);size_t i=listIndex(l,a[1]);l.values.erase(l.values.begin()+i);return 0; }
 F(rt_list_clear) { getList(a[0]).values.clear();return 0; }
+F(rt_list_push_bool) { listPush(a[0],'b',a[1]);return 0; }
+F(rt_list_get_bool) { return listGet(a[0],a[1],'b'); }
+F(rt_list_set_bool) { listSet(a[0],a[1],'b',a[2]);return 0; }
+F(rt_list_pop_bool) { LitesList& l=getList(a[0]);if(l.type!='b')fail("this list does not contain booleans");if(l.values.empty())fail("cannot pop from an empty list");u64 v=l.values.back();l.values.pop_back();return v; }
+F(rt_text_split) {
+    const std::string& source=S(a[0]); const std::string& separator=S(a[1]);
+    if(separator.empty()) fail("text.split needs a non-empty separator");
+    u64 id=newList(); LitesList& out=getList(id); out.type='s';
+    size_t start=0, at=0;
+    while((at=source.find(separator,start))!=std::string::npos) {
+        if(out.values.size()>=10000000) fail("text.split produced too many parts");
+        out.values.push_back(T(source.substr(start,at-start))); start=at+separator.size();
+    }
+    if(out.values.size()>=10000000) fail("text.split produced too many parts");
+    out.values.push_back(T(source.substr(start)));
+    return id;
+}
+F(rt_text_join) {
+    const LitesList& list=getList(a[0]); if(list.type!='s'&&!list.values.empty()) fail("text.join needs a text list");
+    const std::string& separator=S(a[1]); std::string out;
+    size_t total=0; for(u64 value:list.values) { if(S(value).size()>(1u<<26)-total) fail("joined text is longer than 64 MB"); total+=S(value).size(); }
+    if(list.values.size()>1) {
+        size_t extra=separator.size()*(list.values.size()-1);
+        if(extra>(1u<<26)-total) fail("joined text is longer than 64 MB");
+        total+=extra;
+    }
+    out.reserve(total);
+    for(size_t i=0;i<list.values.size();++i) { if(i) out+=separator; out+=S(list.values[i]); }
+    return T(out);
+}
+
 F(rt_list_reserve) { LitesList& l=getList(a[0]);int n=I(a[1]);if(n<0||n>10000000)fail("list.reserve needs 0 to 10000000");l.values.reserve((size_t)n);return 0; }
 F(rt_list_capacity) { return V((double)getList(a[0]).values.capacity()); }
 // Bit operations use exact integers in the IEEE-754 safe-integer range.
@@ -782,6 +813,8 @@ F(rt_list_text) {
             out.push_back('"');
             for (char c : S(value)) { if (c == '\\' || c == '"') out.push_back('\\'); if (c == '\n') out += "\\n"; else out.push_back(c); }
             out.push_back('"');
+        } else if (list.type == 'b') {
+            out += N(value) != 0 ? "true" : "false";
         } else {
             fail("cannot display this list value type");
         }

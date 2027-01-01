@@ -11,6 +11,11 @@ on:
 permissions:
   contents: write
 
+# Keep generated Windows executables in sync with the newest source commit.
+concurrency:
+  group: lites-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -48,4 +53,16 @@ jobs:
             exit 0
           fi
           git commit -m "Build updated Lites executable"
-          git push
+          git fetch origin main
+          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+            echo "Skipping stale executable: main has a newer source commit."
+            exit 0
+          fi
+          git push || {
+            git fetch origin main
+            if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+              echo "A newer source commit arrived during the build; skipping stale executable."
+              exit 0
+            fi
+            exit 1
+          }

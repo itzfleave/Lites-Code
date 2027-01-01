@@ -1,5 +1,5 @@
 // Every library call Lites knows. X(lites name, C function, argument types, result type)
-// Types: n number, b bool, s text, i image, p color/pixel, v nothing
+// Types: n number, b bool, s text, i image, p color/pixel, l list, m map, v nothing
 #define BUILTINS(X) \
  X("", rt_error_div, "", 'v') X("", rt_error_depth, "", 'v') X("", rt_mod, "nn", 'n') \
  X("", rt_num_text, "n", 's') X("", rt_bool_text, "b", 's') X("", rt_pixel_text, "p", 's') X("", rt_image_text, "i", 's') X("", rt_list_text, "l", 's') X("", rt_map_text, "m", 's') \

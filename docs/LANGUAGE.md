@@ -140,7 +140,7 @@ Trigonometric functions use radians.
 
 ## 8. Lists and arrays
 
-Create a dynamic homogeneous list. Choose number or text operations to match its contents:
+Create a dynamic homogeneous list. Choose number, text or boolean operations to match its contents:
 
     var.scores = array.create()
     array.push.number(var.scores, 10)
@@ -155,7 +155,7 @@ Operations include create, length, push, insert, get, set, pop, remove, clear, r
 
 ## 9. Dictionaries
 
-Maps store values under text keys. Each map contains either numbers or text:
+Maps store values under text keys. Each map contains one value type: numbers, text or booleans:
 
     var.scores = map.create()
     map.set.number(var.scores, "Alex", 42)
@@ -278,4 +278,4 @@ New programs can omit semicolons and braces. when, else, repeat, while, fn. and 
 
 ## 19. Current limits
 
-The current implementation generates x86-64 machine code and has a small runtime. Programs are single-threaded; recursion is limited to 5000 calls. Images must be freed when no longer needed. There is no 3D renderer, video editor, GPU compute, parallel loop system, network stack, advanced UI toolkit, debugger or profiler in this release. The compiler performs constant folding for supported literal arithmetic, comparisons and text operations, and resolves built-ins through indexed lookup tables. These changes improve compile-time work but have not yet been benchmarked as a runtime speedup. Those capabilities can be added in later stages without changing the beginner syntax.
+The current implementation generates x86-64 machine code and has a small runtime. Programs are single-threaded; recursion is limited to 5000 calls. Images must be freed when no longer needed. There is no 3D renderer, video editor, GPU compute, parallel loop system, network stack, advanced UI toolkit, debugger or profiler in this release. The compiler performs constant folding for supported literal arithmetic, comparisons and text operations, resolves built-ins through indexed lookup tables, and interns repeated string literals so they share compiled constant data. These changes reduce compiler lookup work and duplicate program data; they have not yet been benchmarked as a runtime speedup. Those capabilities can be added in later stages without changing the beginner syntax.

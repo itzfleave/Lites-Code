@@ -42,6 +42,8 @@
  X("text.split", rt_text_split, "ss", 'l') X("text.join", rt_text_join, "ls", 's') \
  X("time.now", rt_now, "", 'n') X("time.sleep", rt_sleep, "n", 'v') X("time.millis", rt_millis, "", 'n') \
  X("folder", rt_folder, "s", 's') X("file.read", rt_file_read, "s", 's') X("file.write", rt_file_write, "ss", 'v') X("file.exists", rt_file_exists, "s", 'b') \
+ X("file.copy", rt_file_copy, "ss", 'b') X("file.move", rt_file_move, "ss", 'b') \
+ X("folder.create", rt_folder_create, "s", 'b') X("folder.exists", rt_folder_exists, "s", 'b') X("folder.remove", rt_folder_remove, "s", 'b') \
  X("file.append", rt_file_append, "ss", 'v') X("file.delete", rt_file_delete, "s", 'v') X("file.size", rt_file_size, "s", 'n') \
  X("system.env", rt_env, "s", 's') \
  X("sound.tone", rt_sound_tone, "nn", 'v') X("sound.play", rt_sound_play, "s", 'v') \

@@ -26,7 +26,27 @@ struct Builtin { const char* name; const char* sym; const char* args; char ret; 
 #define X(n, f, a, r) {n, #f, a, r},
 const Builtin BI[] = { BUILTINS(X) };
 #undef X
-int rtIndex(const char* sym) { for (int i = 0;; i++) if (!strcmp(BI[i].sym, sym)) return i; }
+using BuiltinCandidates = std::map<std::string, std::vector<int>>;
+static const BuiltinCandidates& builtinCandidates() {
+    static const BuiltinCandidates candidates = [] {
+        BuiltinCandidates out;
+        for (int i = 0; i < (int)(sizeof BI / sizeof *BI); ++i) {
+            if (BI[i].name[0]) out[BI[i].name].push_back(i);
+        }
+        return out;
+    }();
+    return candidates;
+}
+static int rtIndex(const char* sym) {
+    static const std::map<std::string, int> indices = [] {
+        std::map<std::string, int> out;
+        for (int i = 0; i < (int)(sizeof BI / sizeof *BI); ++i) out.emplace(BI[i].sym, i);
+        return out;
+    }();
+    const auto it = indices.find(sym);
+    if (it == indices.end()) throw std::runtime_error(std::string("internal builtin is not registered: ") + sym);
+    return it->second;
+}
 
 static fs::path selfExeDir() {
 #ifdef _WIN32
@@ -168,7 +188,7 @@ struct Parser {
             if (colors.count(full)) { P n = node("color", k.line); n->num = colors.at(full); return n; }
             bool unqualifiedBuiltin = false;
             if (full.find('.') == std::string::npos) {
-                for (const Builtin& builtin : BI) if (full == builtin.name) { unqualifiedBuiltin = true; break; }
+                unqualifiedBuiltin = builtinCandidates().find(full) != builtinCandidates().end();
                 if (!unqualifiedBuiltin && is("(")) {
                     P c = node("call", k.line); c->s = full; c->kids = args(); return c;
                 }
@@ -506,15 +526,20 @@ struct Checker {
             if (e.kids.size() != 1) err(e.file, e.line, "show.txt takes one value");
             value(*e.kids[0]); e.bi = -2; return e.type = 'v';
         }
-        bool known = false; std::vector<char> types;
-        for (int i = 0; i < (int)(sizeof BI / sizeof *BI); i++) {
-            if (e.s != BI[i].name) continue;
-            known = true;
-            if (strlen(BI[i].args) != e.kids.size()) continue;
-            for (size_t k = 0; k < e.kids.size(); k++) want(*e.kids[k], BI[i].args[k], e.s + " (value " + std::to_string(k + 1) + ")");
-            e.bi = i;
-            if (e.s == "window.create" || e.s == "canvas.present") usesWindow = true;
-            return e.type = BI[i].ret;
+        const auto builtinIt = builtinCandidates().find(e.s);
+        const bool known = builtinIt != builtinCandidates().end();
+        if (known) {
+            for (int i : builtinIt->second) {
+                if (strlen(BI[i].args) != e.kids.size()) continue;
+                bool matches = true;
+                for (size_t k = 0; k < e.kids.size(); k++) {
+                    if (expr(*e.kids[k]) != BI[i].args[k]) { matches = false; break; }
+                }
+                if (!matches) continue;
+                e.bi = i;
+                if (e.s == "window.create" || e.s == "canvas.present") usesWindow = true;
+                return e.type = BI[i].ret;
+            }
         }
         // plugin call (resolved by parser into plugins list)
         for (size_t p = 0; p < plugins.size(); p++) {
@@ -529,7 +554,7 @@ struct Checker {
                 return e.type = pf.ret;
             }
         }
-        if (known) err(e.file, e.line, "wrong number of values for " + e.s);
+        if (known) err(e.file, e.line, "no matching overload for " + e.s + " with " + std::to_string(e.kids.size()) + " value(s)");
         err(e.file, e.line, e.s + " is not available in this version of Lites (see docs/LANGUAGE.md for what is)");
     }
     void stmt(Node& s) {

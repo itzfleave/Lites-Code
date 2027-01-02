@@ -1190,7 +1190,13 @@ static void runBytecode(const std::string& code, std::vector<u64>& mem, unsigned
             u64 rightRaw = pop(), leftRaw = pop();
             bool result = false;
             if (comparison == LVM_CMP_EQ || comparison == LVM_CMP_NE) {
-                bool equal = type == 'n' || type == 'b' ? N(leftRaw) == N(rightRaw) : leftRaw == rightRaw;
+                bool equal;
+                if (type == 'n' || type == 'b') {
+                    const double left = N(leftRaw), right = N(rightRaw);
+                    // Match the current native backend's UCOMISD + SETE behavior,
+                    // which treats unordered floating-point comparisons as equal.
+                    equal = left == right || std::isnan(left) || std::isnan(right);
+                } else equal = leftRaw == rightRaw;
                 result = comparison == LVM_CMP_EQ ? equal : !equal;
             } else {
                 double left = N(leftRaw), right = N(rightRaw);

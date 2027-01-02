@@ -1267,7 +1267,8 @@ struct Gen {
 };
 }  // namespace
 
-Program compileFile(const std::string& path, bool windows, bool debug, const std::map<std::string, std::string>* overlay) {
+Program compileFile(const std::string& path, bool windows, bool debug, const std::map<std::string, std::string>* overlay,
+                    bool generateNative, bool generateBytecode) {
     FILES.clear();
     OVERLAY = overlay;
     std::map<std::string, Func> funcs; std::set<std::string> used; std::vector<Plugin> pendingPlugins;
@@ -1290,42 +1291,58 @@ Program compileFile(const std::string& path, bool windows, bool debug, const std
     for (auto& [n, f] : funcs) if (f.ret != 'v' && !returns(*f.body)) err(f.file, f.line, "fn." + n + " does not return a value on every path");
 
     std::set<std::string> live;
-    reach(funcs, main, live);
-    // Names and types of every variable, so the debugger can show them.
-    std::string info;
-    int infoSlot = -1;
-    if (debug) {
-        auto describe = [&](const std::string& name, const std::map<std::string, Var>& vars) {
-            info += name;
-            for (auto& [n, v] : vars) info += "\t" + n + ":" + std::string(1, v.type) + ":" + std::to_string(v.slot);
-            info += "\n";
-        };
-        describe("main", ck.globals);
-        for (auto& [n, f] : funcs) if (live.count(n)) describe("fn." + n, ck.localsOf[n]);
-        infoSlot = (int)ck.strings.size(); ck.strings.push_back(info);
+    if (generateNative || generateBytecode) reach(funcs, main, live);
+
+    std::string nativeCode;
+    std::string bytecode;
+
+    if (generateNative) {
+        // Names and types of every variable, so the debugger can show them.
+        std::string info;
+        int infoSlot = -1;
+        if (debug) {
+            auto describe = [&](const std::string& name, const std::map<std::string, Var>& vars) {
+                info += name;
+                for (auto& [n, v] : vars) info += "\t" + n + ":" + std::string(1, v.type) + ":" + std::to_string(v.slot);
+                info += "\n";
+            };
+            describe("main", ck.globals);
+            for (auto& [n, f] : funcs) if (live.count(n)) describe("fn." + n, ck.localsOf[n]);
+            infoSlot = (int)ck.strings.size(); ck.strings.push_back(info);
+        }
+
+        Gen g(windows, funcs, ck);
+        g.debug = debug;
+        // entry(table, globals): save callee-saved registers, set up r15/r14, run top level
+        g.b({0x41, 0x57, 0x41, 0x56, 0x57, 0x53});
+        if (windows) g.b({0x49, 0x89, 0xCF, 0x49, 0x89, 0xD6}); else g.b({0x49, 0x89, 0xFF, 0x49, 0x89, 0xF6});
+        g.b({0x55, 0x48, 0x89, 0xE5});
+        if (debug) {
+            int slots = g.reserve(1);
+            g.b({0x49, 0x8B, 0x86}); g.strRefs.push_back({g.c.size(), infoSlot}); g.d32(0);
+            g.arg(0); g.finishLib(rtIndex("rt_dbg_start"), slots);
+        }
+        g.stmt(main);
+        g.b({0x48, 0x89, 0xEC, 0x5D, 0x5B, 0x5F, 0x41, 0x5E, 0x41, 0x5F, 0xC3});
+        for (auto& [n, f] : funcs) if (live.count(n)) { g.funcId++; g.function(f); }
+        for (auto& [at, f] : g.fixups) g.patch(at, f->offset);
+        for (auto& [at, idx] : g.strRefs) { int32_t off = 8 * (ck.nglobals + idx); memcpy(&g.c[at], &off, 4); }
+        nativeCode = std::move(g.c);
     }
 
-    Gen g(windows, funcs, ck);
-    g.debug = debug;
-    // entry(table, globals): save callee-saved registers, set up r15/r14, run top level
-    g.b({0x41, 0x57, 0x41, 0x56, 0x57, 0x53});                        // push r15, r14, rdi, rbx
-    if (windows) g.b({0x49, 0x89, 0xCF, 0x49, 0x89, 0xD6}); else g.b({0x49, 0x89, 0xFF, 0x49, 0x89, 0xF6});
-    g.b({0x55, 0x48, 0x89, 0xE5});                                    // rsp is now 16-byte aligned
-    if (debug) {
-        int s = g.reserve(1);
-        g.b({0x49, 0x8B, 0x86}); g.strRefs.push_back({g.c.size(), infoSlot}); g.d32(0);
-        g.arg(0); g.finishLib(rtIndex("rt_dbg_start"), s);
+    if (generateBytecode) {
+        VMGen vm(funcs, ck);
+        vm.generate(main, live);
+        bytecode = std::move(vm.code);
     }
-    g.stmt(main);
-    g.b({0x48, 0x89, 0xEC, 0x5D, 0x5B, 0x5F, 0x41, 0x5E, 0x41, 0x5F, 0xC3});
-    for (auto& [n, f] : funcs) if (live.count(n)) { g.funcId++; g.function(f); }
-    for (auto& [at, f] : g.fixups) g.patch(at, f->offset);
-    for (auto& [at, idx] : g.strRefs) { int32_t off = 8 * (ck.nglobals + idx); memcpy(&g.c[at], &off, 4); }
-
-    VMGen vm(funcs, ck);
-    vm.generate(main, live);
 
     Program out;
-    out.code = std::move(g.c); out.bytecode = std::move(vm.code); out.globals = ck.nglobals; out.strings = ck.strings; out.files = FILES; out.plugins = plugins; out.usesWindow = ck.usesWindow;
+    out.code = std::move(nativeCode);
+    out.bytecode = std::move(bytecode);
+    out.globals = ck.nglobals;
+    out.strings = ck.strings;
+    out.files = FILES;
+    out.plugins = plugins;
+    out.usesWindow = ck.usesWindow;
     return out;
 }

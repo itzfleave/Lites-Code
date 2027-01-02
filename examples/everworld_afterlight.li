@@ -204,7 +204,7 @@ fn.is_blocked (var.px, var.py)
     return false
 end
 
-fn.add_log (var.message)
+fn.add_log (var.text.message)
     list.push.text(var.event_log, var.message)
     when list.length(var.event_log) > 8
         list.remove(var.event_log, 0)

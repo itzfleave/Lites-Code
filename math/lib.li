@@ -1,6 +1,5 @@
 // Lites math library. Import with: use math
 // Example: show factorial(5)
-// Angles are radians unless a function name says deg.
 // Angles are radians unless the name says deg. Variables inside start with math_ so they
 // never overwrite variables of your program.
 // ---------- constants ----------
@@ -249,30 +248,36 @@ fn.next_prime (var.n)
     return var.math_p
 end
 fn.nth_prime (var.n)
-    test.expect (var.n >= 1 and var.n <= 100000, "nth_prime needs 1 to 100000")
-    var.math_q = 2
-    for var.math_k in range (1, var.n)
-        var.math_q = fn.next_prime (var.math_q)
+    test.expect (var.n >= 1 and var.n <= 500000, "nth_prime needs 1 to 500000")
+    var.math_bound = 13
+    when var.n >= 6
+        var.math_bound = math.ceil (var.n * (math.log (var.n) + math.log (math.log (var.n)))) + 3
     end
-    return var.math_q
+    var.math_primes = fn.primes_up_to (var.math_bound)
+    var.math_found = list.get.number (var.math_primes, math.floor (var.n) - 1)
+    list.free (var.math_primes)
+    return var.math_found
 end
 fn.count_primes (var.limit)
-    var.math_c = 0
-    for var.math_j in range (2, var.limit + 1)
-        when fn.is_prime (var.math_j)
-            var.math_c += 1
-        end
+    when var.limit < 2
+        return 0
     end
-    return var.math_c
+    var.math_primes = fn.primes_up_to (var.limit)
+    var.math_found = list.length (var.math_primes)
+    list.free (var.math_primes)
+    return var.math_found
 end
 fn.smallest_factor (var.n)
     test.expect (var.n >= 2, "smallest_factor needs 2 or more")
-    var.math_f = 2
+    when var.n % 2 == 0
+        return 2
+    end
+    var.math_f = 3
     while var.math_f * var.math_f <= var.n
         when var.n % var.math_f == 0
             return var.math_f
         end
-        var.math_f += 1
+        var.math_f += 2
     end
     return var.n
 end
@@ -394,19 +399,57 @@ fn.collatz_steps (var.n)
     end
     return var.math_c
 end
-fn.pow_mod (var.base, var.exponent, var.modulus)
-    test.expect (var.modulus >= 1 and var.modulus <= 90000000, "modulus must be 1 to 90000000")
-    var.math_b = fn.mod (var.base, var.modulus)
-    var.math_x = fn.whole (var.exponent)
-    var.math_r = 1 % var.modulus
-    while var.math_x > 0
-        when var.math_x % 2 == 1
-            var.math_r = (var.math_r * var.math_b) % var.modulus
+fn.modular_multiply (var.a, var.b, var.modulus)
+    test.expect (var.modulus >= 1 and var.modulus <= 1000000000000000, "modulus must be 1 to 1000000000000000")
+    var.math_a = fn.mod (var.a, var.modulus)
+    var.math_b = fn.mod (var.b, var.modulus)
+    when var.modulus <= 90000000
+        return (var.math_a * var.math_b) % var.modulus
+    end
+    var.math_r = 0
+    while var.math_b > 0
+        when var.math_b % 2 == 1
+            var.math_r = (var.math_r + var.math_a) % var.modulus
         end
-        var.math_b = (var.math_b * var.math_b) % var.modulus
-        var.math_x = math.floor (var.math_x / 2)
+        var.math_a = (var.math_a * 2) % var.modulus
+        var.math_b = math.floor (var.math_b / 2)
     end
     return var.math_r
+end
+fn.pow_mod (var.base, var.exponent, var.modulus)
+    var.math_pb = fn.modular_multiply (var.base, 1, var.modulus)
+    var.math_px = fn.whole (var.exponent)
+    var.math_pr = 1 % var.modulus
+    while var.math_px > 0
+        when var.math_px % 2 == 1
+            var.math_pr = fn.modular_multiply (var.math_pr, var.math_pb, var.modulus)
+        end
+        var.math_px = math.floor (var.math_px / 2)
+        when var.math_px > 0
+            var.math_pb = fn.modular_multiply (var.math_pb, var.math_pb, var.modulus)
+        end
+    end
+    return var.math_pr
+end
+fn.modular_inverse (var.a, var.modulus)
+    // returns -1 when there is no inverse
+    var.math_old = fn.mod (var.a, var.modulus)
+    var.math_cur = var.modulus
+    var.math_s0 = 1
+    var.math_s1 = 0
+    while var.math_cur != 0
+        var.math_q = math.floor (var.math_old / var.math_cur)
+        var.math_t = var.math_old - var.math_q * var.math_cur
+        var.math_old = var.math_cur
+        var.math_cur = var.math_t
+        var.math_t = var.math_s0 - var.math_q * var.math_s1
+        var.math_s0 = var.math_s1
+        var.math_s1 = var.math_t
+    end
+    when var.math_old != 1
+        return -1
+    end
+    return fn.mod (var.math_s0, var.modulus)
 end
 // ---------- counting and sequences ----------
 fn.factorial (var.n)
@@ -488,6 +531,9 @@ fn.geometric_sum (var.first, var.ratio, var.n)
     return var.first * (1 - math.pow (var.ratio, var.n)) / (1 - var.ratio)
 end
 fn.harmonic (var.n)
+    when var.n > 1000000
+        return math.log (var.n) + 0.5772156649015329 + 1 / (2 * var.n) - 1 / (12 * var.n * var.n)
+    end
     var.math_s = 0
     for var.math_i in range (1, var.n + 1)
         var.math_s += 1 / var.math_i
@@ -777,4 +823,743 @@ fn.kg_to_lb (var.kg)
 end
 fn.lb_to_kg (var.lb)
     return var.lb * 0.45359237
+end
+// ---------- lists of numbers ----------
+fn.list_require (var.list.values)
+    test.expect (list.length (var.values) > 0, "this needs a list with at least one number")
+    return list.length (var.values)
+end
+fn.list_range (var.first, var.stop)
+    // first, first+1, ... up to but not including stop
+    var.math_out = list.create ()
+    for var.math_i in range (var.first, var.stop)
+        list.push.number (var.math_out, var.math_i)
+    end
+    return var.math_out
+end
+fn.list_sum (var.list.values)
+    var.math_s = 0
+    for var.math_i in range (0, list.length (var.values))
+        var.math_s += list.get.number (var.values, var.math_i)
+    end
+    return var.math_s
+end
+fn.list_product (var.list.values)
+    var.math_p = 1
+    for var.math_i in range (0, list.length (var.values))
+        var.math_p = var.math_p * list.get.number (var.values, var.math_i)
+    end
+    return var.math_p
+end
+fn.list_min (var.list.values)
+    var.math_n = fn.list_require (var.values)
+    var.math_best = list.get.number (var.values, 0)
+    for var.math_i in range (1, var.math_n)
+        var.math_best = math.min (var.math_best, list.get.number (var.values, var.math_i))
+    end
+    return var.math_best
+end
+fn.list_max (var.list.values)
+    var.math_n = fn.list_require (var.values)
+    var.math_best = list.get.number (var.values, 0)
+    for var.math_i in range (1, var.math_n)
+        var.math_best = math.max (var.math_best, list.get.number (var.values, var.math_i))
+    end
+    return var.math_best
+end
+fn.list_spread (var.list.values)
+    return fn.list_max (var.values) - fn.list_min (var.values)
+end
+fn.list_mean (var.list.values)
+    var.math_n = fn.list_require (var.values)
+    return fn.list_sum (var.values) / var.math_n
+end
+fn.list_sorted (var.list.values)
+    var.math_copy = list.clone (var.values)
+    list.sort.number (var.math_copy)
+    return var.math_copy
+end
+fn.list_percentile (var.list.values, var.percent_rank)
+    var.math_n = fn.list_require (var.values)
+    test.expect (var.percent_rank >= 0 and var.percent_rank <= 100, "percentile needs 0 to 100")
+    var.math_sorted = fn.list_sorted (var.values)
+    var.math_at = (var.math_n - 1) * var.percent_rank / 100
+    var.math_lo = math.floor (var.math_at)
+    var.math_low = list.get.number (var.math_sorted, var.math_lo)
+    var.math_high = list.get.number (var.math_sorted, math.ceil (var.math_at))
+    list.free (var.math_sorted)
+    return var.math_low + (var.math_high - var.math_low) * (var.math_at - var.math_lo)
+end
+fn.list_median (var.list.values)
+    return fn.list_percentile (var.values, 50)
+end
+fn.list_mode (var.list.values)
+    // the most common value; the smallest one wins a tie
+    var.math_n = fn.list_require (var.values)
+    var.math_sorted = fn.list_sorted (var.values)
+    var.math_best = list.get.number (var.math_sorted, 0)
+    var.math_best_count = 0
+    var.math_count = 0
+    var.math_last = var.math_best
+    for var.math_i in range (0, var.math_n)
+        var.math_x = list.get.number (var.math_sorted, var.math_i)
+        when var.math_x == var.math_last
+            var.math_count += 1
+        else
+            var.math_count = 1
+            var.math_last = var.math_x
+        end
+        when var.math_count > var.math_best_count
+            var.math_best_count = var.math_count
+            var.math_best = var.math_x
+        end
+    end
+    list.free (var.math_sorted)
+    return var.math_best
+end
+fn.list_squared_error (var.list.values)
+    var.math_mean = fn.list_mean (var.values)
+    var.math_s = 0
+    for var.math_i in range (0, list.length (var.values))
+        var.math_d = list.get.number (var.values, var.math_i) - var.math_mean
+        var.math_s += var.math_d * var.math_d
+    end
+    return var.math_s
+end
+fn.list_variance (var.list.values)
+    return fn.list_squared_error (var.values) / list.length (var.values)
+end
+fn.list_sample_variance (var.list.values)
+    test.expect (list.length (var.values) > 1, "sample variance needs 2 or more numbers")
+    return fn.list_squared_error (var.values) / (list.length (var.values) - 1)
+end
+fn.list_standard_deviation (var.list.values)
+    return math.sqrt (fn.list_variance (var.values))
+end
+fn.list_sample_standard_deviation (var.list.values)
+    return math.sqrt (fn.list_sample_variance (var.values))
+end
+fn.list_geometric_mean (var.list.values)
+    var.math_n = fn.list_require (var.values)
+    var.math_s = 0
+    for var.math_i in range (0, var.math_n)
+        var.math_x = list.get.number (var.values, var.math_i)
+        test.expect (var.math_x > 0, "geometric mean needs numbers above 0")
+        var.math_s += math.log (var.math_x)
+    end
+    return math.pow (2.718281828459045, var.math_s / var.math_n)
+end
+fn.list_harmonic_mean (var.list.values)
+    var.math_n = fn.list_require (var.values)
+    var.math_s = 0
+    for var.math_i in range (0, var.math_n)
+        var.math_s += 1 / list.get.number (var.values, var.math_i)
+    end
+    return var.math_n / var.math_s
+end
+fn.list_root_mean_square (var.list.values)
+    var.math_n = fn.list_require (var.values)
+    return math.sqrt (fn.list_dot (var.values, var.values) / var.math_n)
+end
+fn.list_dot (var.list.a, var.list.b)
+    test.expect (list.length (var.a) == list.length (var.b), "the two lists must be the same length")
+    var.math_s = 0
+    for var.math_i in range (0, list.length (var.a))
+        var.math_s += list.get.number (var.a, var.math_i) * list.get.number (var.b, var.math_i)
+    end
+    return var.math_s
+end
+fn.list_norm (var.list.values)
+    return math.sqrt (fn.list_dot (var.values, var.values))
+end
+fn.list_add (var.list.a, var.list.b)
+    test.expect (list.length (var.a) == list.length (var.b), "the two lists must be the same length")
+    var.math_out = list.create ()
+    for var.math_i in range (0, list.length (var.a))
+        list.push.number (var.math_out, list.get.number (var.a, var.math_i) + list.get.number (var.b, var.math_i))
+    end
+    return var.math_out
+end
+fn.list_scale (var.list.values, var.factor)
+    var.math_out = list.create ()
+    for var.math_i in range (0, list.length (var.values))
+        list.push.number (var.math_out, list.get.number (var.values, var.math_i) * var.factor)
+    end
+    return var.math_out
+end
+fn.list_covariance (var.list.a, var.list.b)
+    test.expect (list.length (var.a) == list.length (var.b), "the two lists must be the same length")
+    var.math_ma = fn.list_mean (var.a)
+    var.math_mb = fn.list_mean (var.b)
+    var.math_s = 0
+    for var.math_i in range (0, list.length (var.a))
+        var.math_s += (list.get.number (var.a, var.math_i) - var.math_ma) * (list.get.number (var.b, var.math_i) - var.math_mb)
+    end
+    return var.math_s / list.length (var.a)
+end
+fn.list_correlation (var.list.a, var.list.b)
+    return fn.list_covariance (var.a, var.b) / (fn.list_standard_deviation (var.a) * fn.list_standard_deviation (var.b))
+end
+fn.regression_slope (var.list.x, var.list.y)
+    return fn.list_covariance (var.x, var.y) / fn.list_variance (var.x)
+end
+fn.regression_intercept (var.list.x, var.list.y)
+    return fn.list_mean (var.y) - fn.regression_slope (var.x, var.y) * fn.list_mean (var.x)
+end
+fn.list_gcd (var.list.values)
+    var.math_g = 0
+    for var.math_i in range (0, list.length (var.values))
+        var.math_g = fn.gcd (var.math_g, list.get.number (var.values, var.math_i))
+    end
+    return var.math_g
+end
+fn.list_lcm (var.list.values)
+    var.math_l = 1
+    for var.math_i in range (0, list.length (var.values))
+        var.math_l = fn.lcm (var.math_l, list.get.number (var.values, var.math_i))
+    end
+    return var.math_l
+end
+// ---------- lists from number theory ----------
+fn.primes_up_to (var.limit)
+    // sieve of Eratosthenes
+    test.expect (var.limit <= 9999999, "primes_up_to needs a limit below 10000000")
+    var.math_out = list.create ()
+    when var.limit < 2
+        return var.math_out
+    end
+    var.math_top = math.floor (var.limit)
+    var.math_marked = list.create ()
+    list.reserve (var.math_marked, var.math_top + 1)
+    for var.math_i in range (0, var.math_top + 1)
+        list.push.bool (var.math_marked, false)
+    end
+    for var.math_p in range (2, var.math_top + 1)
+        when not list.get.bool (var.math_marked, var.math_p)
+            list.push.number (var.math_out, var.math_p)
+            var.math_m = var.math_p * var.math_p
+            while var.math_m <= var.math_top
+                list.set.bool (var.math_marked, var.math_m, true)
+                var.math_m += var.math_p
+            end
+        end
+    end
+    list.free (var.math_marked)
+    return var.math_out
+end
+fn.prime_factors (var.n)
+    test.expect (fn.whole (var.n) >= 1, "needs 1 or more")
+    var.math_out = list.create ()
+    var.math_r = var.n
+    while var.math_r > 1
+        var.math_f = fn.smallest_factor (var.math_r)
+        list.push.number (var.math_out, var.math_f)
+        var.math_r = var.math_r / var.math_f
+    end
+    return var.math_out
+end
+fn.divisors (var.n)
+    test.expect (fn.whole (var.n) >= 1, "needs 1 or more")
+    var.math_out = list.create ()
+    var.math_d = 1
+    while var.math_d * var.math_d <= var.n
+        when var.n % var.math_d == 0
+            list.push.number (var.math_out, var.math_d)
+            when var.math_d * var.math_d != var.n
+                list.push.number (var.math_out, var.n / var.math_d)
+            end
+        end
+        var.math_d += 1
+    end
+    list.sort.number (var.math_out)
+    return var.math_out
+end
+fn.digits (var.n)
+    var.math_out = list.create ()
+    var.math_n = math.floor (math.abs (var.n))
+    list.push.number (var.math_out, var.math_n % 10)
+    while var.math_n >= 10
+        var.math_n = math.floor (var.math_n / 10)
+        list.insert.number (var.math_out, 0, var.math_n % 10)
+    end
+    return var.math_out
+end
+fn.fibonacci_list (var.count)
+    var.math_out = list.create ()
+    var.math_a = 0
+    var.math_b = 1
+    for var.math_i in range (0, var.count)
+        list.push.number (var.math_out, var.math_a)
+        var.math_t = var.math_a + var.math_b
+        var.math_a = var.math_b
+        var.math_b = var.math_t
+    end
+    return var.math_out
+end
+// ---------- matrices (a flat list, row after row) ----------
+fn.matrix_identity (var.n)
+    var.math_out = list.create ()
+    for var.math_i in range (0, var.n * var.n)
+        when var.math_i % (var.n + 1) == 0
+            list.push.number (var.math_out, 1)
+        else
+            list.push.number (var.math_out, 0)
+        end
+    end
+    return var.math_out
+end
+fn.matrix_transpose (var.list.m, var.rows, var.cols)
+    test.expect (list.length (var.m) == var.rows * var.cols, "matrix size does not match")
+    var.math_out = list.create ()
+    for var.math_c in range (0, var.cols)
+        for var.math_r in range (0, var.rows)
+            list.push.number (var.math_out, list.get.number (var.m, var.math_r * var.cols + var.math_c))
+        end
+    end
+    return var.math_out
+end
+fn.matrix_multiply (var.list.a, var.list.b, var.rows, var.inner, var.cols)
+    test.expect (list.length (var.a) == var.rows * var.inner and list.length (var.b) == var.inner * var.cols, "matrix size does not match")
+    var.math_out = list.create ()
+    for var.math_r in range (0, var.rows)
+        for var.math_c in range (0, var.cols)
+            var.math_s = 0
+            for var.math_k in range (0, var.inner)
+                var.math_s += list.get.number (var.a, var.math_r * var.inner + var.math_k) * list.get.number (var.b, var.math_k * var.cols + var.math_c)
+            end
+            list.push.number (var.math_out, var.math_s)
+        end
+    end
+    return var.math_out
+end
+fn.matrix_determinant (var.list.m, var.n)
+    test.expect (list.length (var.m) == var.n * var.n, "matrix size does not match")
+    var.math_w = list.clone (var.m)
+    var.math_det = 1
+    for var.math_c in range (0, var.n)
+        var.math_best = var.math_c
+        for var.math_r in range (var.math_c + 1, var.n)
+            when math.abs (list.get.number (var.math_w, var.math_r * var.n + var.math_c)) > math.abs (list.get.number (var.math_w, var.math_best * var.n + var.math_c))
+                var.math_best = var.math_r
+            end
+        end
+        var.math_pivot = list.get.number (var.math_w, var.math_best * var.n + var.math_c)
+        when var.math_pivot == 0
+            list.free (var.math_w)
+            return 0
+        end
+        when var.math_best != var.math_c
+            var.math_det = -var.math_det
+            for var.math_k in range (0, var.n)
+                var.math_t = list.get.number (var.math_w, var.math_c * var.n + var.math_k)
+                list.set.number (var.math_w, var.math_c * var.n + var.math_k, list.get.number (var.math_w, var.math_best * var.n + var.math_k))
+                list.set.number (var.math_w, var.math_best * var.n + var.math_k, var.math_t)
+            end
+        end
+        var.math_det = var.math_det * var.math_pivot
+        for var.math_r in range (var.math_c + 1, var.n)
+            var.math_f = list.get.number (var.math_w, var.math_r * var.n + var.math_c) / var.math_pivot
+            for var.math_k in range (var.math_c, var.n)
+                list.set.number (var.math_w, var.math_r * var.n + var.math_k, list.get.number (var.math_w, var.math_r * var.n + var.math_k) - var.math_f * list.get.number (var.math_w, var.math_c * var.n + var.math_k))
+            end
+        end
+    end
+    list.free (var.math_w)
+    return var.math_det
+end
+fn.solve_system (var.list.m, var.list.right, var.n)
+    // solves m * x = right with Cramer's rule, good for small systems
+    var.math_main = fn.matrix_determinant (var.m, var.n)
+    test.expect (var.math_main != 0, "this system has no single answer")
+    var.math_answer = list.create ()
+    for var.math_col in range (0, var.n)
+        var.math_swap = list.clone (var.m)
+        for var.math_row in range (0, var.n)
+            list.set.number (var.math_swap, var.math_row * var.n + var.math_col, list.get.number (var.right, var.math_row))
+        end
+        list.push.number (var.math_answer, fn.matrix_determinant (var.math_swap, var.n) / var.math_main)
+        list.free (var.math_swap)
+    end
+    return var.math_answer
+end
+// ---------- number bases and Roman numerals ----------
+fn.to_base (var.n, var.base)
+    test.expect (var.base >= 2 and var.base <= 36 and math.floor (var.base) == var.base, "base must be 2 to 36")
+    var.math_n = fn.whole (var.n)
+    var.math_text = text.at ("0123456789abcdefghijklmnopqrstuvwxyz", var.math_n % var.base)
+    var.math_n = math.floor (var.math_n / var.base)
+    while var.math_n > 0
+        var.math_text = text.at ("0123456789abcdefghijklmnopqrstuvwxyz", var.math_n % var.base) + var.math_text
+        var.math_n = math.floor (var.math_n / var.base)
+    end
+    return var.math_text
+end
+fn.from_base (var.text.digits_text, var.base)
+    var.math_v = 0
+    var.math_low = text.lower (var.digits_text)
+    for var.math_i in range (0, text.length (var.math_low))
+        var.math_d = text.index ("0123456789abcdefghijklmnopqrstuvwxyz", text.at (var.math_low, var.math_i))
+        test.expect (var.math_d >= 0 and var.math_d < var.base, "that digit does not belong to this base")
+        var.math_v = var.math_v * var.base + var.math_d
+    end
+    return var.math_v
+end
+fn.to_binary (var.n)
+    return fn.to_base (var.n, 2)
+end
+fn.to_hexadecimal (var.n)
+    return fn.to_base (var.n, 16)
+end
+fn.to_roman (var.n)
+    test.expect (fn.whole (var.n) >= 1 and var.n <= 3999, "Roman numerals need 1 to 3999")
+    var.math_values = text.split ("1000 900 500 400 100 90 50 40 10 9 5 4 1", " ")
+    var.math_marks = text.split ("M CM D CD C XC L XL X IX V IV I", " ")
+    var.math_left = var.n
+    var.math_text = ""
+    for var.math_i in range (0, list.length (var.math_values))
+        var.math_v = text.number (list.get.text (var.math_values, var.math_i))
+        while var.math_left >= var.math_v
+            var.math_text += list.get.text (var.math_marks, var.math_i)
+            var.math_left -= var.math_v
+        end
+    end
+    list.free (var.math_values)
+    list.free (var.math_marks)
+    return var.math_text
+end
+// ---------- random ----------
+fn.random_decimal ()
+    // 0 or more, below 1
+    return math.random (0, 999999999) / 1000000000
+end
+fn.random_between (var.lo, var.hi)
+    return var.lo + (var.hi - var.lo) * fn.random_decimal ()
+end
+fn.random_normal (var.mean, var.sd)
+    var.math_u = 1 - fn.random_decimal ()
+    var.math_v = fn.random_decimal ()
+    return var.mean + var.sd * math.sqrt (-2 * math.log (var.math_u)) * math.cos (2 * math.pi () * var.math_v)
+end
+fn.random_choice (var.list.values)
+    var.math_n = fn.list_require (var.values)
+    return list.get.number (var.values, math.random (0, var.math_n - 1))
+end
+fn.shuffle (var.list.values)
+    var.math_i = list.length (var.values) - 1
+    while var.math_i > 0
+        var.math_j = math.random (0, var.math_i)
+        var.math_t = list.get.number (var.values, var.math_i)
+        list.set.number (var.values, var.math_i, list.get.number (var.values, var.math_j))
+        list.set.number (var.values, var.math_j, var.math_t)
+        var.math_i -= 1
+    end
+end
+// ---------- more probability, geometry and easing ----------
+fn.z_score (var.x, var.mean, var.sd)
+    return (var.x - var.mean) / var.sd
+end
+fn.poisson_probability (var.k, var.rate)
+    return math.pow (var.rate, var.k) * fn.exp (-var.rate) / fn.factorial (var.k)
+end
+fn.log_gamma (var.x)
+    // for large inputs, where gamma itself would overflow
+    test.expect (var.x > 0, "log_gamma needs a number above 0")
+    var.math_y = var.x
+    var.math_add = 0
+    while var.math_y < 8
+        var.math_add -= math.log (var.math_y)
+        var.math_y += 1
+    end
+    var.math_inv = 1 / (var.math_y * var.math_y)
+    var.math_series = (1 / 12 - var.math_inv * (1 / 360 - var.math_inv / 1260)) / var.math_y
+    return var.math_add + (var.math_y - 0.5) * math.log (var.math_y) - var.math_y + 0.9189385332046727 + var.math_series
+end
+fn.beta (var.a, var.b)
+    return fn.exp (fn.log_gamma (var.a) + fn.log_gamma (var.b) - fn.log_gamma (var.a + var.b))
+end
+fn.length3d (var.x, var.y, var.z)
+    return math.sqrt (var.x * var.x + var.y * var.y + var.z * var.z)
+end
+fn.dot3d (var.x1, var.y1, var.z1, var.x2, var.y2, var.z2)
+    return var.x1 * var.x2 + var.y1 * var.y2 + var.z1 * var.z2
+end
+fn.circles_overlap (var.x1, var.y1, var.r1, var.x2, var.y2, var.r2)
+    var.math_dx = var.x2 - var.x1
+    var.math_dy = var.y2 - var.y1
+    return var.math_dx * var.math_dx + var.math_dy * var.math_dy <= (var.r1 + var.r2) * (var.r1 + var.r2)
+end
+fn.rectangles_overlap (var.x1, var.y1, var.w1, var.h1, var.x2, var.y2, var.w2, var.h2)
+    return var.x1 < var.x2 + var.w2 and var.x2 < var.x1 + var.w1 and var.y1 < var.y2 + var.h2 and var.y2 < var.y1 + var.h1
+end
+fn.point_in_circle (var.px, var.py, var.x, var.y, var.r)
+    return (var.px - var.x) * (var.px - var.x) + (var.py - var.y) * (var.py - var.y) <= var.r * var.r
+end
+fn.ease_in_out (var.t)
+    when var.t < 0.5
+        return 2 * var.t * var.t
+    end
+    return 1 - 2 * (1 - var.t) * (1 - var.t)
+end
+fn.ease_out_bounce (var.t)
+    var.math_t = var.t
+    when var.math_t < 1 / 2.75
+        return 7.5625 * var.math_t * var.math_t
+    end
+    when var.math_t < 2 / 2.75
+        var.math_t -= 1.5 / 2.75
+        return 7.5625 * var.math_t * var.math_t + 0.75
+    end
+    when var.math_t < 2.5 / 2.75
+        var.math_t -= 2.25 / 2.75
+        return 7.5625 * var.math_t * var.math_t + 0.9375
+    end
+    var.math_t -= 2.625 / 2.75
+    return 7.5625 * var.math_t * var.math_t + 0.984375
+end
+// ---------- long, readable names (no extra cost: the compiler calls the short one directly) ----------
+fn.pi_number ()
+    return fn.pi ()
+end
+fn.two_pi ()
+    return fn.tau ()
+end
+fn.euler_number ()
+    return fn.e ()
+end
+fn.golden_ratio ()
+    return fn.phi ()
+end
+fn.square_root_of_two ()
+    return fn.sqrt2 ()
+end
+fn.natural_log_of_two ()
+    return fn.ln2 ()
+end
+fn.natural_log_of_ten ()
+    return fn.ln10 ()
+end
+fn.subtract (var.a, var.b)
+    return fn.sub (var.a, var.b)
+end
+fn.multiply (var.a, var.b)
+    return fn.mul (var.a, var.b)
+end
+fn.divide (var.a, var.b)
+    return fn.div (var.a, var.b)
+end
+fn.modulo (var.a, var.b)
+    return fn.mod (var.a, var.b)
+end
+fn.truncate (var.x)
+    return fn.trunc (var.x)
+end
+fn.fractional_part (var.x)
+    return fn.frac (var.x)
+end
+fn.round_to_places (var.x, var.places)
+    return fn.round_to (var.x, var.places)
+end
+fn.square_root (var.x)
+    return fn.sqrt (var.x)
+end
+fn.cube_root (var.x)
+    return fn.cbrt (var.x)
+end
+fn.nth_root (var.x, var.n)
+    return fn.root (var.x, var.n)
+end
+fn.exponential (var.x)
+    return fn.exp (var.x)
+end
+fn.natural_logarithm (var.x)
+    return fn.ln (var.x)
+end
+fn.logarithm_base_ten (var.x)
+    return fn.log10 (var.x)
+end
+fn.logarithm_base_two (var.x)
+    return fn.log2 (var.x)
+end
+fn.logarithm_with_base (var.x, var.base)
+    return fn.log_base (var.x, var.base)
+end
+fn.degrees_to_radians (var.degrees)
+    return fn.rad (var.degrees)
+end
+fn.radians_to_degrees (var.radians)
+    return fn.deg (var.radians)
+end
+fn.sine_of_degrees (var.x)
+    return fn.sin_deg (var.x)
+end
+fn.cosine_of_degrees (var.x)
+    return fn.cos_deg (var.x)
+end
+fn.tangent_of_degrees (var.x)
+    return fn.tan_deg (var.x)
+end
+fn.cotangent (var.x)
+    return fn.cot (var.x)
+end
+fn.secant (var.x)
+    return fn.sec (var.x)
+end
+fn.cosecant (var.x)
+    return fn.csc (var.x)
+end
+fn.inverse_sine (var.x)
+    return fn.asin (var.x)
+end
+fn.inverse_cosine (var.x)
+    return fn.acos (var.x)
+end
+fn.inverse_tangent (var.x)
+    return fn.atan (var.x)
+end
+fn.inverse_cotangent (var.x)
+    return fn.acot (var.x)
+end
+fn.hyperbolic_sine (var.x)
+    return fn.sinh (var.x)
+end
+fn.hyperbolic_cosine (var.x)
+    return fn.cosh (var.x)
+end
+fn.hyperbolic_tangent (var.x)
+    return fn.tanh (var.x)
+end
+fn.inverse_hyperbolic_sine (var.x)
+    return fn.asinh (var.x)
+end
+fn.inverse_hyperbolic_cosine (var.x)
+    return fn.acosh (var.x)
+end
+fn.inverse_hyperbolic_tangent (var.x)
+    return fn.atanh (var.x)
+end
+fn.greatest_common_divisor (var.a, var.b)
+    return fn.gcd (var.a, var.b)
+end
+fn.least_common_multiple (var.a, var.b)
+    return fn.lcm (var.a, var.b)
+end
+fn.modular_power (var.base, var.exponent, var.modulus)
+    return fn.pow_mod (var.base, var.exponent, var.modulus)
+end
+fn.prime_number_at (var.n)
+    return fn.nth_prime (var.n)
+end
+fn.euler_totient (var.n)
+    return fn.totient (var.n)
+end
+fn.number_of_permutations (var.n, var.r)
+    return fn.permutations (var.n, var.r)
+end
+fn.number_of_combinations (var.n, var.r)
+    return fn.combinations (var.n, var.r)
+end
+fn.determinant_2x2 (var.a, var.b, var.c, var.d)
+    return fn.det2 (var.a, var.b, var.c, var.d)
+end
+fn.determinant_3x3 (var.a, var.b, var.c, var.d, var.e, var.f, var.g, var.h, var.i)
+    return fn.det3 (var.a, var.b, var.c, var.d, var.e, var.f, var.g, var.h, var.i)
+end
+fn.quadratic_polynomial (var.a, var.b, var.c, var.x)
+    return fn.poly2 (var.a, var.b, var.c, var.x)
+end
+fn.cubic_polynomial (var.a, var.b, var.c, var.d, var.x)
+    return fn.poly3 (var.a, var.b, var.c, var.d, var.x)
+end
+fn.root_mean_square (var.a, var.b)
+    return fn.rms (var.a, var.b)
+end
+fn.standard_deviation_of_three (var.a, var.b, var.c)
+    return fn.stddev3 (var.a, var.b, var.c)
+end
+fn.variance_of_three (var.a, var.b, var.c)
+    return fn.variance3 (var.a, var.b, var.c)
+end
+fn.average_of_three (var.a, var.b, var.c)
+    return fn.average3 (var.a, var.b, var.c)
+end
+fn.median_of_three (var.a, var.b, var.c)
+    return fn.median3 (var.a, var.b, var.c)
+end
+fn.smallest_of_three (var.a, var.b, var.c)
+    return fn.min3 (var.a, var.b, var.c)
+end
+fn.largest_of_three (var.a, var.b, var.c)
+    return fn.max3 (var.a, var.b, var.c)
+end
+fn.normal_probability_density (var.x, var.mean, var.sd)
+    return fn.normal_pdf (var.x, var.mean, var.sd)
+end
+fn.normal_cumulative_probability (var.x, var.mean, var.sd)
+    return fn.normal_cdf (var.x, var.mean, var.sd)
+end
+fn.error_function (var.x)
+    return fn.erf (var.x)
+end
+fn.gamma_function (var.x)
+    return fn.gamma (var.x)
+end
+fn.logistic_function (var.x)
+    return fn.sigmoid (var.x)
+end
+fn.hypotenuse (var.a, var.b)
+    return fn.hypot (var.a, var.b)
+end
+fn.triangle_area_from_sides (var.a, var.b, var.c)
+    return fn.heron (var.a, var.b, var.c)
+end
+fn.linear_interpolation (var.a, var.b, var.t)
+    return fn.lerp (var.a, var.b, var.t)
+end
+fn.inverse_linear_interpolation (var.a, var.b, var.x)
+    return fn.inverse_lerp (var.a, var.b, var.x)
+end
+fn.change_range (var.x, var.a, var.b, var.c, var.d)
+    return fn.remap (var.x, var.a, var.b, var.c, var.d)
+end
+fn.dot_product (var.x1, var.y1, var.x2, var.y2)
+    return fn.dot (var.x1, var.y1, var.x2, var.y2)
+end
+fn.cross_product (var.x1, var.y1, var.x2, var.y2)
+    return fn.cross (var.x1, var.y1, var.x2, var.y2)
+end
+fn.celsius_to_fahrenheit (var.c)
+    return fn.c_to_f (var.c)
+end
+fn.fahrenheit_to_celsius (var.f)
+    return fn.f_to_c (var.f)
+end
+fn.celsius_to_kelvin (var.c)
+    return fn.c_to_k (var.c)
+end
+fn.kelvin_to_celsius (var.k)
+    return fn.k_to_c (var.k)
+end
+fn.kilometers_to_miles (var.km)
+    return fn.km_to_miles (var.km)
+end
+fn.miles_to_kilometers (var.mi)
+    return fn.miles_to_km (var.mi)
+end
+fn.meters_to_feet (var.m)
+    return fn.m_to_feet (var.m)
+end
+fn.feet_to_meters (var.ft)
+    return fn.feet_to_m (var.ft)
+end
+fn.inches_to_centimeters (var.inch)
+    return fn.inch_to_cm (var.inch)
+end
+fn.centimeters_to_inches (var.cm)
+    return fn.cm_to_inch (var.cm)
+end
+fn.kilograms_to_pounds (var.kg)
+    return fn.kg_to_lb (var.kg)
+end
+fn.pounds_to_kilograms (var.lb)
+    return fn.lb_to_kg (var.lb)
 end

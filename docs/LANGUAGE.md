@@ -153,6 +153,12 @@ Create a dynamic homogeneous list. Choose number, text or boolean operations to 
 
 Operations include create, length, push, insert, get, set, pop, remove, clear, reserve and capacity. Lists contain one value type per list (numbers, text or booleans). They can be searched, sorted, reversed, copied, printed and joined to text. Indexes start at 0. Use list.reserve and list.capacity to manage storage. Use list.free when a large collection is no longer needed. Invalid indexes and empty pops report runtime errors.
 
+Functions can take a list or a map by naming the type in the parameter:
+
+    fn.first (var.list.values)
+        return list.get.number(var.values, 0)
+    end
+
 ## 9. Dictionaries
 
 Maps store values under text keys. Each map contains one value type: numbers, text or booleans:

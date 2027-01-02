@@ -63,6 +63,7 @@ var.world_seed = 20270102
 var.minimap = image.create(128, 96)
 var.minimap_echo = image.create(128, 96)
 var.title_art = image.create(96, 96)
+var.title_edges = image.create(96, 96)
 var.player_sprite = image.create(40, 40)
 var.player_outline = image.create(40, 40)
 var.visual_signature = 0
@@ -83,8 +84,9 @@ map.set.text(var.profile_labels, "pilot", text.upper("KITE"))
 map.set.text(var.profile_labels, "edition", "AFTERLIGHT")
 var.settings = map.create()
 map.set.text(var.settings, "difficulty", "STANDARD")
-map.set.bool(var.settings, "camera_shake", true)
-map.set.bool(var.settings, "show_minimap", true)
+var.setting_flags = map.create()
+map.set.bool(var.setting_flags, "camera_shake", true)
+map.set.bool(var.setting_flags, "show_minimap", true)
 
 var.event_log = list.create()
 list.reserve(var.event_log, 12)
@@ -291,10 +293,8 @@ fn.build_visuals ()
         var.sy += 1
     end
 
-    image.copy(var.player_sprite)
     var.player_outline = image.copy(var.player_sprite)
     image.filter.apply(var.player_outline, "edge")
-    image.copy(var.title_art)
     var.title_edges = image.copy(var.title_art)
     image.filter.apply(var.title_edges, "edge")
     var.visual_signature = image.compare(var.title_art, var.title_edges)
@@ -527,6 +527,7 @@ fn.start_game ()
     var.pulse_timer = 0
     var.pulse_cooldown = 0
     var.prompt = ""
+    var.prompt_timer = 0
     var.damage_flash = 0
     var.upgrade_flags = 0
     var.warden_active = false
@@ -931,7 +932,6 @@ end
 
 fn.update_game ()
     var.elapsed += var.dt
-    var.clock += var.dt
     var.score += var.dt * (5 + var.pylons_done * 2)
     var.wave = 1 + math.floor(var.elapsed / 55)
     var.invulnerability = math.max(0, var.invulnerability - var.dt)
@@ -977,6 +977,10 @@ fn.update_game ()
 
     var.camera_target_x = math.clamp(var.player_x - 960, 0, var.world_w * 64 - 1920)
     var.camera_target_y = math.clamp(var.player_y - 540, 0, var.world_h * 64 - 1080)
+    when map.get.bool(var.setting_flags, "camera_shake") and var.damage_flash > 0
+        var.camera_target_x += math.sin(var.clock * 95) * 4
+        var.camera_target_y += math.cos(var.clock * 83) * 3
+    end
     var.camera_x = math.lerp(var.camera_x, var.camera_target_x, math.min(1, var.dt * 7))
     var.camera_y = math.lerp(var.camera_y, var.camera_target_y, math.min(1, var.dt * 7))
 
@@ -1140,7 +1144,7 @@ fn.draw_particles ()
 end
 
 fn.draw_minimap ()
-    when map.get.bool(var.settings, "show_minimap")
+    when map.get.bool(var.setting_flags, "show_minimap")
         draw.round_rect(var.canvas, 1750, 106, 150, 118, 10, var.panel)
         draw.rect(var.canvas, 1760, 116, 128, 96, color.rgb(4, 12, 19))
         when var.pulse_timer > 0

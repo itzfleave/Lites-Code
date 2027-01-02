@@ -880,6 +880,7 @@ struct VMGen {
             builtin((int)(sizeof BI / sizeof *BI) + flat, (int)e.kids.size());
             return;
         }
+        if (e.k != "lib") throw std::runtime_error("interpreter does not support expression node: " + e.k);
         for (const auto& a : e.kids) expression(*a);
         builtin(e.bi, (int)e.kids.size());
     }
@@ -980,6 +981,7 @@ struct VMGen {
             op(LVM_RETURN);
             return;
         }
+        throw std::runtime_error("interpreter does not support statement node: " + s.k);
     }
     void generate(const Node& main, const std::set<std::string>& live) {
         statement(main);

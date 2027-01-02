@@ -110,3 +110,7 @@ file.write(var.temp_path, "shared runtime")
 test.expect(file.read(var.temp_path) == "shared runtime", "file write and read")
 test.expect(file.exists(var.temp_path), "file existence check")
 file.delete(var.temp_path)
+
+var.not_a_number = math.sqrt(-1)
+test.expect(var.not_a_number == var.not_a_number, "unordered floating-point equality matches native behavior")
+test.expect(not (var.not_a_number != var.not_a_number), "unordered inequality matches native behavior")

@@ -119,8 +119,8 @@ static int runProgram(const fs::path& exe, const fs::path& cwd) {
 
 #include "packages.h"
 
-// Run by compiling to memory and executing directly (interpreter/JIT mode).
-static int runInMemory(Options o) {
+// Compile to portable bytecode, package it with the runtime stub, and run the interpreter.
+static int runInterpreted(Options o) {
     if (o.source.empty()) o.source = defaultSource();
     fs::path src = fs::absolute(o.source);
     if (src.extension() != ".li") throw std::runtime_error("error: Lites source files end in .li");
@@ -260,7 +260,7 @@ int main(int argc, char** argv) {
         if ((cmd == "run" || cmd == "interpret") && o.gui < 0) o.gui = 0;
         if (cmd == "run" || cmd == "interpret") {
             // Interpreter mode: compile and run immediately (temporary program), no build folder output.
-            return runInMemory(o);
+            return runInterpreted(o);
         }
         fs::path out = build(o);
         printf("Built %s\n", out.string().c_str());

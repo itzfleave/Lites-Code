@@ -1,0 +1,563 @@
+// EVERWORLD: AFTERLIGHT
+// A full-screen 2D exploration, puzzle-survival and guardian game for Lites.
+// Controls: WASD / arrows move, SHIFT dash, SPACE pulse, E interact,
+// 1-3 buy upgrades at the hub, P / ESC pause, ENTER confirm.
+//
+// Built only with Lites 0.2 language/runtime features. No external assets.
+
+enum Screen
+    Title
+    Help
+    Playing
+    Paused
+    Defeat
+    Victory
+end
+
+enum Terrain
+    Wall
+    Ground
+    Meadow
+    Water
+    Crystal
+end
+
+enum GuardianState
+    Roam
+    Chase
+    Stunned
+end
+
+window.create("EVERWORLD: AFTERLIGHT", 1920, 1080)
+var.canvas = canvas.create(1920, 1080)
+
+// ---------- palette ----------
+var.ink = color.rgb(5, 10, 17)
+var.panel = color.rgba(8, 18, 28, 232)
+var.panel_edge = color.rgb(48, 83, 92)
+var.white = color.rgb(232, 246, 242)
+var.muted = color.rgb(132, 165, 165)
+var.mint = color.rgb(80, 245, 190)
+var.cyan = color.rgb(72, 218, 255)
+var.gold = color.rgb(255, 210, 105)
+var.orange = color.rgb(255, 142, 84)
+var.red = color.rgb(255, 86, 112)
+var.violet = color.rgb(174, 125, 255)
+var.wall_color = color.rgb(12, 22, 31)
+var.wall_highlight = color.rgb(27, 46, 55)
+var.floor_color = color.rgb(21, 39, 43)
+var.meadow_color = color.rgb(24, 55, 48)
+var.water_color = color.rgb(12, 55, 72)
+var.crystal_color = color.rgb(27, 57, 68)
+
+// ---------- world ----------
+var.world_w = 64
+var.world_h = 48
+var.tile_size = 64
+var.world = array.create()
+array.reserve(var.world, var.world_w * var.world_h)
+
+var.camera_x = 0
+var.camera_y = 0
+var.world_seed = 20270102
+var.minimap = image.create(128, 96)
+var.minimap_echo = image.create(128, 96)
+var.title_art = image.create(96, 96)
+var.player_sprite = image.create(40, 40)
+var.player_outline = image.create(40, 40)
+var.visual_signature = 0
+
+// ---------- persistent profile and settings ----------
+var.save_path = "everworld_afterlight.sav"
+var.log_path = "everworld_afterlight.log"
+var.profile = map.create()
+map.set.number(var.profile, "best_score", 0)
+map.set.number(var.profile, "wins", 0)
+map.set.number(var.profile, "best_beacons", 0)
+map.set.number(var.profile, "total_shards", 0)
+var.profile_flags = map.create()
+map.set.bool(var.profile_flags, "played_before", false)
+map.set.bool(var.profile_flags, "first_win", false)
+var.profile_labels = map.create()
+map.set.text(var.profile_labels, "pilot", text.upper("KITE"))
+map.set.text(var.profile_labels, "edition", "AFTERLIGHT")
+var.settings = map.create()
+map.set.text(var.settings, "difficulty", "STANDARD")
+map.set.bool(var.settings, "camera_shake", true)
+map.set.bool(var.settings, "show_minimap", true)
+
+var.event_log = list.create()
+list.reserve(var.event_log, 12)
+
+// ---------- objects and effects ----------
+var.pylon_x = array.create()
+var.pylon_y = array.create()
+var.pylon_active = list.create()
+
+var.shard_x = array.create()
+var.shard_y = array.create()
+
+var.guardian_x = array.create()
+var.guardian_y = array.create()
+var.guardian_home_x = array.create()
+var.guardian_home_y = array.create()
+var.guardian_state = array.create()
+var.guardian_timer = array.create()
+var.guardian_cooldown = array.create()
+var.guardian_kind = array.create()
+
+var.particle_x = array.create()
+var.particle_y = array.create()
+var.particle_vx = array.create()
+var.particle_vy = array.create()
+var.particle_life = array.create()
+var.particle_kind = array.create()
+
+// ---------- game state ----------
+var.state = Screen.Title
+var.difficulty = 1
+var.dt = 0.016
+var.clock = 0
+var.elapsed = 0
+var.score = 0
+var.best_score = 0
+var.wins = 0
+var.best_beacons = 0
+var.total_shards = 0
+var.shards = 0
+var.pylons_done = 0
+var.wave = 1
+var.spawn_timer = 12
+
+var.player_x = 32 * 64 + 32
+var.player_y = 24 * 64 + 32
+var.player_vx = 0
+var.player_vy = 0
+var.player_speed = 285
+var.player_radius = 18
+var.facing_x = 0
+var.facing_y = -1
+var.move_x = 0
+var.move_y = 0
+var.next_x = 0
+var.next_y = 0
+var.hp = 3
+var.max_hp = 3
+var.invulnerability = 0
+var.dash_timer = 0
+var.dash_cooldown = 0
+var.pulse_timer = 0
+var.pulse_cooldown = 0
+var.pulse_radius = 190
+var.prompt = ""
+var.prompt_timer = 0
+var.damage_flash = 0
+
+var.upgrade_flags = 0
+var.upgrade_cost = 5
+var.warden_active = false
+var.warden_x = 32 * 64 + 32
+var.warden_y = 24 * 64 + 32
+var.warden_hp = 6
+var.warden_stun = 0
+var.warden_cooldown = 0
+var.warden_wave = 0
+var.portal_open = false
+var.world_ready = false
+
+// ---------- low-level helpers ----------
+fn.world_index (var.tx, var.ty)
+    return var.ty * var.world_w + var.tx
+end
+
+fn.tile_at (var.tx, var.ty)
+    when var.tx < 0 or var.ty < 0 or var.tx >= var.world_w or var.ty >= var.world_h
+        return Terrain.Wall
+    end
+    return array.get.number(var.world, world_index(var.tx, var.ty))
+end
+
+fn.set_tile (var.tx, var.ty, var.kind)
+    when var.tx >= 0 and var.ty >= 0 and var.tx < var.world_w and var.ty < var.world_h
+        array.set.number(var.world, world_index(var.tx, var.ty), var.kind)
+    end
+end
+
+fn.carve (var.cx, var.cy)
+    for var.oy in range (-1, 2)
+        for var.ox in range (-1, 2)
+            set_tile(var.cx + var.ox, var.cy + var.oy, Terrain.Ground)
+        end
+    end
+end
+
+fn.is_blocked (var.px, var.py)
+    var.left = math.floor((var.px - var.player_radius) / var.tile_size)
+    var.right = math.floor((var.px + var.player_radius) / var.tile_size)
+    var.top = math.floor((var.py - var.player_radius) / var.tile_size)
+    var.bottom = math.floor((var.py + var.player_radius) / var.tile_size)
+    when tile_at(var.left, var.top) == Terrain.Wall or tile_at(var.right, var.top) == Terrain.Wall or tile_at(var.left, var.bottom) == Terrain.Wall or tile_at(var.right, var.bottom) == Terrain.Wall
+        return true
+    end
+    return false
+end
+
+fn.add_log (var.message)
+    list.push.text(var.event_log, var.message)
+    when list.length(var.event_log) > 8
+        list.remove(var.event_log, 0)
+    end
+end
+
+// ---------- save system ----------
+fn.load_profile ()
+    when file.exists(var.save_path)
+        var.saved = file.read(var.save_path)
+        var.parts = text.split(var.saved, "|")
+        when list.length(var.parts) >= 5
+            map.set.number(var.profile, "best_score", math.max(0, text.number(list.get.text(var.parts, 0))))
+            map.set.number(var.profile, "wins", math.max(0, text.number(list.get.text(var.parts, 1))))
+            map.set.number(var.profile, "best_beacons", math.max(0, text.number(list.get.text(var.parts, 2))))
+            map.set.number(var.profile, "total_shards", math.max(0, text.number(list.get.text(var.parts, 3))))
+            map.set.bool(var.profile_flags, "played_before", text.number(list.get.text(var.parts, 4)) > 0)
+        end
+        list.free(var.parts)
+    end
+    var.best_score = map.get.number(var.profile, "best_score")
+    var.wins = map.get.number(var.profile, "wins")
+    var.best_beacons = map.get.number(var.profile, "best_beacons")
+    var.total_shards = map.get.number(var.profile, "total_shards")
+end
+
+fn.save_profile ()
+    map.set.number(var.profile, "best_score", math.max(var.best_score, var.score))
+    map.set.number(var.profile, "wins", var.wins)
+    map.set.number(var.profile, "best_beacons", math.max(var.best_beacons, var.pylons_done))
+    map.set.number(var.profile, "total_shards", var.total_shards)
+    map.set.bool(var.profile_flags, "played_before", true)
+    var.save_text = text.from(map.get.number(var.profile, "best_score")) + "|" + text.from(map.get.number(var.profile, "wins")) + "|" + text.from(map.get.number(var.profile, "best_beacons")) + "|" + text.from(map.get.number(var.profile, "total_shards")) + "|1"
+    file.write(var.save_path, var.save_text)
+    file.write(var.log_path, text.join(var.event_log, "\n"))
+    var.best_score = map.get.number(var.profile, "best_score")
+    var.best_beacons = map.get.number(var.profile, "best_beacons")
+end
+
+// ---------- visual asset generation ----------
+fn.build_visuals ()
+    var.sy = 0
+    while var.sy < 40
+        var.sx = 0
+        while var.sx < 40
+            var.dx = var.sx - 19.5
+            var.dy = var.sy - 19.5
+            var.dist = math.sqrt(var.dx * var.dx + var.dy * var.dy)
+            var.pixel_color = color.rgba(0, 0, 0, 0)
+            when var.dist < 17
+                var.pixel_color = color.rgba(29, 121, 132, 255)
+            end
+            when var.dist < 13
+                var.pixel_color = color.rgba(70, 239, 201, 255)
+            end
+            when var.dist < 8
+                var.pixel_color = color.rgba(215, 255, 242, 255)
+            end
+            when var.dist < 4
+                var.pixel_color = color.rgba(255, 255, 255, 255)
+            end
+            image.pixel.set(var.player_sprite, var.sx, var.sy, var.pixel_color)
+            var.sx += 1
+        end
+        var.sy += 1
+    end
+
+    var.sy = 0
+    while var.sy < 96
+        var.sx = 0
+        while var.sx < 96
+            var.dx = var.sx - 47.5
+            var.dy = var.sy - 47.5
+            var.dist = math.sqrt(var.dx * var.dx + var.dy * var.dy)
+            var.pixel_color = color.rgba(0, 0, 0, 0)
+            when var.dist < 42 and var.dist > 35
+                var.pixel_color = color.rgba(75, 230, 198, 255)
+            else when var.dist < 28 and var.dist > 24
+                var.pixel_color = color.rgba(100, 190, 255, 255)
+            else when var.dist < 10
+                var.pixel_color = color.rgba(255, 222, 145, 255)
+            end
+            image.pixel.set(var.title_art, var.sx, var.sy, var.pixel_color)
+            var.sx += 1
+        end
+        var.sy += 1
+    end
+
+    image.copy(var.player_sprite)
+    var.player_outline = image.copy(var.player_sprite)
+    image.filter.apply(var.player_outline, "edge")
+    image.copy(var.title_art)
+    var.title_edges = image.copy(var.title_art)
+    image.filter.apply(var.title_edges, "edge")
+    var.visual_signature = image.compare(var.title_art, var.title_edges)
+end
+
+// ---------- world generation ----------
+fn.build_minimap ()
+    var.my = 0
+    while var.my < var.world_h
+        var.mx = 0
+        while var.mx < var.world_w
+            var.kind = tile_at(var.mx, var.my)
+            var.map_color = color.rgb(30, 52, 53)
+            match var.kind
+                case Terrain.Wall
+                    var.map_color = color.rgb(15, 25, 34)
+                case Terrain.Ground
+                    var.map_color = color.rgb(85, 115, 104)
+                case Terrain.Meadow
+                    var.map_color = color.rgb(65, 145, 104)
+                case Terrain.Water
+                    var.map_color = color.rgb(45, 132, 177)
+                case Terrain.Crystal
+                    var.map_color = color.rgb(115, 195, 214)
+                default
+                    var.map_color = color.rgb(30, 52, 53)
+            end
+            image.pixel.set(var.minimap, var.mx * 2, var.my * 2, var.map_color)
+            image.pixel.set(var.minimap, var.mx * 2 + 1, var.my * 2, var.map_color)
+            image.pixel.set(var.minimap, var.mx * 2, var.my * 2 + 1, var.map_color)
+            image.pixel.set(var.minimap, var.mx * 2 + 1, var.my * 2 + 1, var.map_color)
+            var.mx += 1
+        end
+        var.my += 1
+    end
+    var.minimap_echo = image.copy(var.minimap)
+    image.filter.apply(var.minimap_echo, "edge")
+end
+
+fn.build_world ()
+    array.clear(var.world)
+    for var.ty in range (0, var.world_h)
+        for var.tx in range (0, var.world_w)
+            var.kind = Terrain.Ground
+            var.roll = math.random(0, 100)
+            when var.tx == 0 or var.ty == 0 or var.tx == var.world_w - 1 or var.ty == var.world_h - 1
+                var.kind = Terrain.Wall
+            else when var.roll < 8
+                var.kind = Terrain.Wall
+            else when var.roll < 15
+                var.kind = Terrain.Water
+            else when var.roll < 28
+                var.kind = Terrain.Meadow
+            else when var.roll < 32
+                var.kind = Terrain.Crystal
+            end
+            array.push.number(var.world, var.kind)
+        end
+    end
+
+    // A cross-shaped safe route links the central hub to every region.
+    for var.cx in range (8, 56)
+        carve(var.cx, 24)
+    end
+    for var.cy in range (7, 41)
+        carve(32, var.cy)
+    end
+
+    // Four branch routes lead to the ancient beacons.
+    for var.cx in range (8, 33)
+        carve(var.cx, 8)
+    end
+    for var.cy in range (8, 25)
+        carve(8, var.cy)
+    end
+    for var.cx in range (32, 56)
+        carve(var.cx, 8)
+    end
+    for var.cy in range (8, 25)
+        carve(55, var.cy)
+    end
+    for var.cx in range (8, 33)
+        carve(var.cx, 40)
+    end
+    for var.cy in range (24, 41)
+        carve(8, var.cy)
+    end
+    for var.cx in range (32, 56)
+        carve(var.cx, 40)
+    end
+    for var.cy in range (24, 41)
+        carve(55, var.cy)
+    end
+
+    // Clear the hub and the four beacon chambers.
+    for var.ry in range (21, 28)
+        for var.rx in range (29, 36)
+            set_tile(var.rx, var.ry, Terrain.Ground)
+        end
+    end
+    for var.ry in range (5, 12)
+        for var.rx in range (5, 12)
+            set_tile(var.rx, var.ry, Terrain.Ground)
+        end
+        for var.rx in range (52, 59)
+            set_tile(var.rx, var.ry, Terrain.Ground)
+        end
+    end
+    for var.ry in range (37, 44)
+        for var.rx in range (5, 12)
+            set_tile(var.rx, var.ry, Terrain.Ground)
+        end
+        for var.rx in range (52, 59)
+            set_tile(var.rx, var.ry, Terrain.Ground)
+        end
+    end
+    build_minimap()
+end
+
+// ---------- entity creation ----------
+fn.spawn_guardian (var.gx, var.gy, var.kind)
+    list.push.number(var.guardian_x, var.gx)
+    list.push.number(var.guardian_y, var.gy)
+    list.push.number(var.guardian_home_x, var.gx)
+    list.push.number(var.guardian_home_y, var.gy)
+    list.push.number(var.guardian_state, GuardianState.Roam)
+    list.push.number(var.guardian_timer, 0)
+    list.push.number(var.guardian_cooldown, 1 + math.random(0, 8) / 10)
+    list.push.number(var.guardian_kind, var.kind)
+end
+
+fn.setup_entities ()
+    list.clear(var.pylon_x)
+    list.clear(var.pylon_y)
+    list.clear(var.pylon_active)
+    list.clear(var.shard_x)
+    list.clear(var.shard_y)
+    list.clear(var.guardian_x)
+    list.clear(var.guardian_y)
+    list.clear(var.guardian_home_x)
+    list.clear(var.guardian_home_y)
+    list.clear(var.guardian_state)
+    list.clear(var.guardian_timer)
+    list.clear(var.guardian_cooldown)
+    list.clear(var.guardian_kind)
+    list.clear(var.particle_x)
+    list.clear(var.particle_y)
+    list.clear(var.particle_vx)
+    list.clear(var.particle_vy)
+    list.clear(var.particle_life)
+    list.clear(var.particle_kind)
+
+    list.push.number(var.pylon_x, 8 * 64 + 32)
+    list.push.number(var.pylon_y, 8 * 64 + 32)
+    list.push.number(var.pylon_x, 55 * 64 + 32)
+    list.push.number(var.pylon_y, 8 * 64 + 32)
+    list.push.number(var.pylon_x, 8 * 64 + 32)
+    list.push.number(var.pylon_y, 40 * 64 + 32)
+    list.push.number(var.pylon_x, 55 * 64 + 32)
+    list.push.number(var.pylon_y, 40 * 64 + 32)
+    for var.p in range (0, 4)
+        list.push.bool(var.pylon_active, false)
+    end
+
+    // Energy fragments are placed along the guaranteed routes and side paths.
+    list.push.number(var.shard_x, 16 * 64 + 32)
+    list.push.number(var.shard_y, 24 * 64 + 32)
+    list.push.number(var.shard_x, 48 * 64 + 32)
+    list.push.number(var.shard_y, 24 * 64 + 32)
+    list.push.number(var.shard_x, 32 * 64 + 32)
+    list.push.number(var.shard_y, 15 * 64 + 32)
+    list.push.number(var.shard_x, 32 * 64 + 32)
+    list.push.number(var.shard_y, 33 * 64 + 32)
+    list.push.number(var.shard_x, 8 * 64 + 32)
+    list.push.number(var.shard_y, 16 * 64 + 32)
+    list.push.number(var.shard_x, 55 * 64 + 32)
+    list.push.number(var.shard_y, 16 * 64 + 32)
+    list.push.number(var.shard_x, 8 * 64 + 32)
+    list.push.number(var.shard_y, 32 * 64 + 32)
+    list.push.number(var.shard_x, 55 * 64 + 32)
+    list.push.number(var.shard_y, 32 * 64 + 32)
+    list.push.number(var.shard_x, 20 * 64 + 32)
+    list.push.number(var.shard_y, 8 * 64 + 32)
+    list.push.number(var.shard_x, 44 * 64 + 32)
+    list.push.number(var.shard_y, 8 * 64 + 32)
+    list.push.number(var.shard_x, 20 * 64 + 32)
+    list.push.number(var.shard_y, 40 * 64 + 32)
+    list.push.number(var.shard_x, 44 * 64 + 32)
+    list.push.number(var.shard_y, 40 * 64 + 32)
+    list.push.number(var.shard_x, 27 * 64 + 32)
+    list.push.number(var.shard_y, 8 * 64 + 32)
+    list.push.number(var.shard_x, 37 * 64 + 32)
+    list.push.number(var.shard_y, 40 * 64 + 32)
+    list.push.number(var.shard_x, 13 * 64 + 32)
+    list.push.number(var.shard_y, 24 * 64 + 32)
+    list.push.number(var.shard_x, 51 * 64 + 32)
+    list.push.number(var.shard_y, 24 * 64 + 32)
+
+    spawn_guardian(17 * 64 + 32, 23 * 64 + 32, 0)
+    spawn_guardian(47 * 64 + 32, 23 * 64 + 32, 0)
+    spawn_guardian(32 * 64 + 32, 13 * 64 + 32, 0)
+    spawn_guardian(32 * 64 + 32, 35 * 64 + 32, 0)
+    spawn_guardian(8 * 64 + 32, 18 * 64 + 32, 0)
+    spawn_guardian(55 * 64 + 32, 18 * 64 + 32, 0)
+    spawn_guardian(8 * 64 + 32, 36 * 64 + 32, 0)
+    spawn_guardian(55 * 64 + 32, 36 * 64 + 32, 0)
+end
+
+// ---------- new expedition ----------
+fn.start_game ()
+    var.world_seed = math.floor(time.millis()) % 100000000
+    math.seed(var.world_seed)
+    build_world()
+    setup_entities()
+    var.player_x = 32 * 64 + 32
+    var.player_y = 24 * 64 + 32
+    var.facing_x = 0
+    var.facing_y = -1
+    var.hp = 3
+    var.max_hp = 3
+    var.shards = 0
+    var.pylons_done = 0
+    var.elapsed = 0
+    var.score = 0
+    var.wave = 1
+    var.spawn_timer = 15
+    var.invulnerability = 1.2
+    var.dash_timer = 0
+    var.dash_cooldown = 0
+    var.pulse_timer = 0
+    var.pulse_cooldown = 0
+    var.prompt = ""
+    var.damage_flash = 0
+    var.upgrade_flags = 0
+    var.warden_active = false
+    var.warden_hp = 6
+    var.warden_stun = 0
+    var.warden_cooldown = 1.4
+    var.portal_open = false
+    var.camera_x = math.clamp(var.player_x - 960, 0, var.world_w * 64 - 1920)
+    var.camera_y = math.clamp(var.player_y - 540, 0, var.world_h * 64 - 1080)
+    list.clear(var.event_log)
+    add_log("The Afterlight wakes.")
+    add_log("Find the four beacons.")
+    map.set.text(var.settings, "difficulty", "STANDARD")
+    when var.difficulty == 0
+        map.set.text(var.settings, "difficulty", "CALM")
+    else when var.difficulty == 2
+        map.set.text(var.settings, "difficulty", "RIFT")
+    end
+    map.set.bool(var.profile_flags, "played_before", true)
+    var.state = Screen.Playing
+    sound.tone(620, 0.14)
+end
+
+// ---------- player movement and abilities ----------
+fn.damage_player ()
+    when var.invulnerability <= 0
+        var.hp -= 1
+        var.invulnerability = 1.25
+        var.damage_flash = 0.28
+        sound.tone(130, 0.18)
+        add_log("The rift pushed you back.")
+        spawn_guardian
+    end
+end

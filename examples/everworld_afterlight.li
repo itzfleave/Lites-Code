@@ -55,7 +55,7 @@ var.world_w = 64
 var.world_h = 48
 var.tile_size = 64
 var.world = array.create()
-array.reserve(var.world, var.world_w * var.world_h)
+list.reserve(var.world, var.world_w * var.world_h)
 
 var.camera_x = 0
 var.camera_y = 0

@@ -33,6 +33,15 @@ jobs:
           chmod +x build.sh
           ./build.sh
 
+      - name: Check Lites CLI version
+        run: test "$(./out/lites version)" = "lites 0.2.0"
+
+      - name: Check Studio JavaScript and shortcuts
+        run: |
+          node --check studio/app.js
+          node --check studio/lang.js
+          python3 tests/studio_shortcuts.py
+
       - name: Test beginner syntax
         run: |
           ./out/lites run tests/simple_syntax.li

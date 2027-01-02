@@ -4,7 +4,7 @@
 
 **Simple to read. Powerful to build. Fast to run.**
 
-Lites is a compiled programming language designed for Python-level readability without toy-sized limits. Its syntax aims to be approachable and easy to scan, while its organized compiler, native-code backend, and growing standard library provide room for serious projects.
+Lites is a programming language with both a bytecode interpreter and a native compiler, designed for Python-level readability without toy-sized limits. Both execution paths share the same parser, type checker and runtime built-ins, while the compiler produces standalone x86-64 applications.
 
 Programs use the `.li` file extension.
 
@@ -71,8 +71,8 @@ You do not need to type semicolons or braces in the new syntax.
 | Command | Purpose |
 |---|---|
 | lites new NAME | Create a project |
-| lites run [file.li] | Compile and run a program |
-| lites build [file.li] | Build a standalone app in build/ |
+| lites run [file.li] | Interpret the program using Lites bytecode |
+| lites build [file.li] | Compile a standalone native app in build/ |
 | lites check [file.li] | Check a program without running it |
 | lites studio [file.li] | Open Lites Studio |
 | lites install NAME | Install a library |
@@ -85,7 +85,7 @@ You do not need to type semicolons or braces in the new syntax.
 - **Python-like readability:** common code should be easy to learn, write, and scan; Lites does not need to imitate Python exactly.
 - **Not toy-sized:** approachable syntax sits on top of expressive language features, libraries, and native plugins.
 - **Organized and consistent:** related features follow predictable patterns instead of accumulating unrelated syntax.
-- **Fast by design:** the compiler generates x86-64 machine code.
+- **Two execution modes:** `lites run` interprets portable Lites bytecode; `lites build` compiles x86-64 machine code.
 - **Flexible:** types are inferred from the first value, with optional explicit types.
 - **Compatibility:** existing brace-and-semicolon `.li` files continue to work.
 
@@ -109,7 +109,7 @@ On Linux, install g++, mingw-w64, python3 and libx11-dev, then run:
 
     ./build.sh
 
-The build creates `out/lites` and `out/lites.exe`. The Windows compiler and standalone Windows runtime both include the Lites application icon. The GitHub Actions build workflow also checks the beginner-syntax regression test and refreshes the checked-in Windows executable when a source change is pushed to `main`.
+The build creates `out/lites` and `out/lites.exe`. The runtime includes both the native-code loader and the portable bytecode interpreter. The Windows compiler and standalone Windows runtime both include the Lites application icon. The GitHub Actions build workflow also checks the beginner-syntax regression test and refreshes the checked-in Windows executable when a source change is pushed to `main`.
 
 ## Repository layout
 

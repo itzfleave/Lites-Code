@@ -52,3 +52,28 @@ test.expect(var.color_value.green == 99, "color channel write")
 
 var.logical = true and (factorial(3) == 6)
 test.expect(var.logical, "boolean logic and short circuit");
+
+fn.local_math (var.x)
+    var.local_value = var.x + 1
+    return var.local_value
+end
+test.expect(local_math(9) == 10, "function-local variable storage")
+
+var.range_total = 0
+for var.range_index in range (1, 4)
+    var.range_total += var.range_index
+end
+test.expect(var.range_total == 6, "range loop and loop-variable assignment")
+
+fn.change_color ()
+    var.color_value.red = 30
+    return 4
+end
+var.color_value.red += change_color()
+test.expect(var.color_value.red == 34, "color compound assignment with side effects")
+
+test.expect(text.contains("interpreter", "pret"), "text built-in call")
+test.expect(math.sqrt(81) == 9, "math built-in call")
+test.expect(math.abs(-12) == 12, "absolute value")
+test.expect(-(-5) == 5, "unary minus")
+test.expect(17 % 5 == 2, "remainder")

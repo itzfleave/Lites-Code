@@ -1241,7 +1241,7 @@ fn.draw_game ()
 end
 
 // ---------- menus ----------
-fn.draw_button (var.x, var.y, var.w, var.h, var.caption, var.enabled)
+fn.draw_button (var.x, var.y, var.w, var.h, var.text.caption, var.bool.enabled)
     var.mx = input.mouse.x()
     var.my = input.mouse.y()
     var.hover = var.mx >= var.x and var.mx <= var.x + var.w and var.my >= var.y and var.my <= var.y + var.h

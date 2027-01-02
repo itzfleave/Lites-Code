@@ -14,6 +14,7 @@ struct Plugin {
 };
 struct Program {
     std::string code;                 // x86-64 machine code
+    std::string bytecode;            // portable Lites VM bytecode
     unsigned globals = 0;
     std::vector<std::string> strings, files;
     std::vector<Plugin> plugins;

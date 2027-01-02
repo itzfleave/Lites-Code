@@ -49,7 +49,7 @@ static fs::path build(Options o) {
     if (o.source.empty()) o.source = defaultSource();
     fs::path src = fs::absolute(o.source);
     if (src.extension() != ".li") throw std::runtime_error("error: Lites source files end in .li");
-    Program p = compileFile(src.string(), o.windows, o.debug);
+    Program p = compileFile(src.string(), o.windows, o.debug, nullptr, !o.interpret, o.interpret);
     bool gui = o.gui < 0 ? p.usesWindow : o.gui == 1;
     bool project = src.filename() == "project.li";
     fs::path out = o.output.empty()
@@ -255,7 +255,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error("error: unknown option " + a[i]);
         }
         if (o.source.empty()) o.source = defaultSource();
-        if (cmd == "check") { compileFile(fs::absolute(o.source).string(), o.windows); puts("No errors."); return 0; }
+        if (cmd == "check") { compileFile(fs::absolute(o.source).string(), o.windows, false, nullptr, false, false); puts("No errors."); return 0; }
         if ((cmd == "run" || cmd == "interpret") && o.windows != HOST_WINDOWS) throw std::runtime_error("error: lites run cannot run a program built for another system");
         if ((cmd == "run" || cmd == "interpret") && o.gui < 0) o.gui = 0;
         if (cmd == "run" || cmd == "interpret") {

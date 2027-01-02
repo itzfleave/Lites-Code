@@ -4,6 +4,8 @@
 #include "userlibs.h"
 #include "builtins.h"
 #include "studio_files.h"
+#include <algorithm>
+#include <cstdlib>
 #include <atomic>
 #include <chrono>
 #include <cstdio>

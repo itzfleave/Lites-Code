@@ -1,0 +1,396 @@
+// NEON RIFT
+// 1920x1080 survival arcade game for Lites.
+// Controls: WASD / arrow keys to move, SPACE to dash, P to pause, ESC to quit.
+// Avoid the falling rift cores. Collect cyan energy orbs to restore hull and score.
+
+window.create("NEON RIFT", 1920, 1080)
+var.canvas = canvas.create(1920, 1080)
+
+// ---------- colours ----------
+var.bg = color.rgb(5, 10, 24)
+var.grid = color.rgba(30, 65, 94, 55)
+var.cyan = color.rgb(65, 235, 255)
+var.cyan_glow = color.rgba(25, 195, 255, 65)
+var.white = color.rgb(235, 248, 255)
+var.muted = color.rgb(120, 157, 180)
+var.red = color.rgb(255, 75, 112)
+var.orange = color.rgb(255, 150, 80)
+var.gold = color.rgb(255, 220, 105)
+
+// ---------- starfield ----------
+var.star_x = list.create()
+var.star_y = list.create()
+var.star_speed = list.create()
+var.star_size = list.create()
+var.star_i = 0
+
+while var.star_i < 105
+    list.push.number(var.star_x, math.random(0, 1919))
+    list.push.number(var.star_y, math.random(0, 1079))
+    list.push.number(var.star_speed, math.random(18, 95))
+    list.push.number(var.star_size, math.random(1, 3))
+    var.star_i += 1
+end
+
+// ---------- hazards ----------
+var.hazard_x = list.create()
+var.hazard_y = list.create()
+var.hazard_speed = list.create()
+var.hazard_size = list.create()
+
+// ---------- game state ----------
+var.mode = 0
+var.player_x = 960
+var.player_y = 890
+var.player_speed = 620
+var.move_x = 0
+var.move_y = 0
+var.dt = 0.016
+var.score = 0
+var.best_score = 0
+var.level = 1
+var.hull = 3
+var.elapsed = 0
+var.spawn_timer = 0
+var.invulnerability = 0
+var.dash_timer = 0
+var.dash_cooldown = 0
+var.grid_shift = 0
+var.i = 0
+var.hx = 0
+var.hy = 0
+var.hs = 0
+var.hr = 0
+var.dx = 0
+var.dy = 0
+var.distance_sq = 0
+var.hit_radius = 0
+var.pickup_active = false
+var.pickup_x = 960
+var.pickup_y = -40
+var.pickup_timer = 4
+var.flash_timer = 0
+
+fn.reset_game ()
+    list.clear(var.hazard_x)
+    list.clear(var.hazard_y)
+    list.clear(var.hazard_speed)
+    list.clear(var.hazard_size)
+    var.player_x = 960
+    var.player_y = 890
+    var.score = 0
+    var.level = 1
+    var.hull = 3
+    var.elapsed = 0
+    var.spawn_timer = 0.4
+    var.invulnerability = 1.2
+    var.dash_timer = 0
+    var.dash_cooldown = 0
+    var.pickup_active = false
+    var.pickup_timer = 4
+    var.mode = 1
+end
+
+// ---------- main loop ----------
+game
+    input.update()
+    var.dt = math.min(game.delta(), 0.04)
+
+    when input.pressed("escape")
+        game.quit()
+    end
+
+    // Animate the distant stars in every screen.
+    var.star_i = 0
+    while var.star_i < list.length(var.star_x)
+        var.star_y_value = list.get.number(var.star_y, var.star_i)
+        var.star_y_value += list.get.number(var.star_speed, var.star_i) * var.dt
+        when var.star_y_value > 1085
+            var.star_y_value = -4
+            list.set.number(var.star_x, var.star_i, math.random(0, 1919))
+        end
+        list.set.number(var.star_y, var.star_i, var.star_y_value)
+        var.star_i += 1
+    end
+
+    // ---------- title screen ----------
+    when var.mode == 0
+        when input.pressed("enter")
+            reset_game()
+            sound.tone(720, 0.10)
+        end
+    end
+
+    // ---------- active game ----------
+    when var.mode == 1
+        var.elapsed += var.dt
+        var.score += var.dt * 14
+        var.level = 1 + math.floor(var.score / 220)
+
+        var.invulnerability = math.max(0, var.invulnerability - var.dt)
+        var.dash_timer = math.max(0, var.dash_timer - var.dt)
+        var.dash_cooldown = math.max(0, var.dash_cooldown - var.dt)
+
+        // Movement. Diagonal movement is normalized so it is not faster.
+        var.move_x = 0
+        var.move_y = 0
+        when input.key("left") or input.key("a")
+            var.move_x -= 1
+        end
+        when input.key("right") or input.key("d")
+            var.move_x += 1
+        end
+        when input.key("up") or input.key("w")
+            var.move_y -= 1
+        end
+        when input.key("down") or input.key("s")
+            var.move_y += 1
+        end
+
+        when input.key("space") and var.dash_cooldown <= 0
+            var.dash_timer = 0.20
+            var.dash_cooldown = 1.10
+            sound.tone(980, 0.055)
+        end
+
+        var.player_speed = 610
+        when var.dash_timer > 0
+            var.player_speed = 1120
+        end
+
+        when var.move_x != 0 and var.move_y != 0
+            var.player_x += var.move_x * var.player_speed * var.dt * 0.7071
+            var.player_y += var.move_y * var.player_speed * var.dt * 0.7071
+        else
+            var.player_x += var.move_x * var.player_speed * var.dt
+            var.player_y += var.move_y * var.player_speed * var.dt
+        end
+
+        var.player_x = math.clamp(var.player_x, 42, 1878)
+        var.player_y = math.clamp(var.player_y, 145, 1035)
+
+        // The rift gets busier and faster as the score rises.
+        var.spawn_timer -= var.dt
+        when var.spawn_timer <= 0
+            when list.length(var.hazard_x) < 28
+                list.push.number(var.hazard_x, math.random(65, 1855))
+                list.push.number(var.hazard_y, -55)
+                list.push.number(var.hazard_speed, 260 + var.level * 38 + math.random(0, 100))
+                list.push.number(var.hazard_size, math.random(19, 43))
+            end
+            var.spawn_timer = math.max(0.22, 0.96 - var.level * 0.065)
+        end
+
+        // Move hazards and remove them when they hit or leave the arena.
+        var.i = 0
+        while var.i < list.length(var.hazard_x)
+            var.hx = list.get.number(var.hazard_x, var.i)
+            var.hy = list.get.number(var.hazard_y, var.i)
+            var.hs = list.get.number(var.hazard_speed, var.i)
+            var.hr = list.get.number(var.hazard_size, var.i)
+            var.hy += var.hs * var.dt
+
+            var.dx = var.hx - var.player_x
+            var.dy = var.hy - var.player_y
+            var.distance_sq = var.dx * var.dx + var.dy * var.dy
+            var.hit_radius = var.hr + 23
+
+            when var.distance_sq < var.hit_radius * var.hit_radius
+                list.remove(var.hazard_x, var.i)
+                list.remove(var.hazard_y, var.i)
+                list.remove(var.hazard_speed, var.i)
+                list.remove(var.hazard_size, var.i)
+                when var.invulnerability <= 0
+                    var.hull -= 1
+                    var.invulnerability = 1.25
+                    sound.tone(145, 0.20)
+                end
+            else when var.hy > 1135
+                list.remove(var.hazard_x, var.i)
+                list.remove(var.hazard_y, var.i)
+                list.remove(var.hazard_speed, var.i)
+                list.remove(var.hazard_size, var.i)
+                var.score += 3
+            else
+                list.set.number(var.hazard_y, var.i, var.hy)
+                var.i += 1
+            end
+        end
+
+        // Cyan energy orbs restore one hull point and grant bonus score.
+        var.pickup_timer -= var.dt
+        when not var.pickup_active and var.pickup_timer <= 0
+            var.pickup_active = true
+            var.pickup_x = math.random(90, 1830)
+            var.pickup_y = -35
+            var.pickup_timer = math.random(8, 13)
+        end
+
+        when var.pickup_active
+            var.pickup_y += 235 * var.dt
+            var.dx = var.pickup_x - var.player_x
+            var.dy = var.pickup_y - var.player_y
+            when var.dx * var.dx + var.dy * var.dy < 48 * 48
+                var.pickup_active = false
+                var.score += 125
+                var.hull = math.min(3, var.hull + 1)
+                var.invulnerability = 1.5
+                sound.tone(1320, 0.11)
+            else when var.pickup_y > 1125
+                var.pickup_active = false
+            end
+        end
+
+        when var.hull <= 0
+            var.mode = 2
+            when var.score > var.best_score
+                var.best_score = math.floor(var.score)
+            end
+            sound.tone(85, 0.45)
+        end
+
+        when input.pressed("p")
+            var.mode = 3
+            sound.tone(430, 0.07)
+        end
+    end
+
+    // ---------- pause ----------
+    when var.mode == 3
+        when input.pressed("p") or input.pressed("enter")
+            var.mode = 1
+            sound.tone(620, 0.06)
+        end
+    end
+
+    // ---------- game over ----------
+    when var.mode == 2
+        when input.pressed("r") or input.pressed("enter")
+            reset_game()
+            sound.tone(720, 0.10)
+        end
+    end
+
+    // ---------- render ----------
+    canvas.clear(var.canvas, var.bg)
+
+    // Moving starfield.
+    var.star_i = 0
+    while var.star_i < list.length(var.star_x)
+        var.star_x_value = list.get.number(var.star_x, var.star_i)
+        var.star_y_value = list.get.number(var.star_y, var.star_i)
+        var.star_size_value = list.get.number(var.star_size, var.star_i)
+        draw.rect(var.canvas, var.star_x_value, var.star_y_value, var.star_size_value, var.star_size_value, color.rgb(90, 135, 170))
+        var.star_i += 1
+    end
+
+    // Subtle cockpit grid.
+    var.grid_shift += 28 * var.dt
+    when var.grid_shift > 80
+        var.grid_shift -= 80
+    end
+    var.grid_y = var.grid_shift
+    while var.grid_y < 1080
+        draw.line(var.canvas, 0, var.grid_y, 1920, var.grid_y, var.grid)
+        var.grid_y += 80
+    end
+    var.grid_x = 0
+    while var.grid_x <= 1920
+        draw.line(var.canvas, var.grid_x, 0, var.grid_x, 1080, var.grid)
+        var.grid_x += 160
+    end
+
+    // Hazards.
+    var.i = 0
+    while var.i < list.length(var.hazard_x)
+        var.hx = list.get.number(var.hazard_x, var.i)
+        var.hy = list.get.number(var.hazard_y, var.i)
+        var.hr = list.get.number(var.hazard_size, var.i)
+        draw.circle(var.canvas, var.hx, var.hy, var.hr + 12, color.rgba(255, 55, 90, 38))
+        draw.circle(var.canvas, var.hx, var.hy, var.hr, color.rgb(120, 32, 64))
+        draw.circle(var.canvas, var.hx - var.hr * 0.25, var.hy - var.hr * 0.25, math.max(4, var.hr * 0.28), var.orange)
+        draw.circle(var.canvas, var.hx + var.hr * 0.22, var.hy + var.hr * 0.18, math.max(3, var.hr * 0.13), var.gold)
+        var.i += 1
+    end
+
+    // Energy pickup.
+    when var.pickup_active
+        draw.circle(var.canvas, var.pickup_x, var.pickup_y, 31, color.rgba(30, 230, 255, 65))
+        draw.circle(var.canvas, var.pickup_x, var.pickup_y, 17, color.rgb(30, 190, 230))
+        draw.circle(var.canvas, var.pickup_x, var.pickup_y, 7, var.white)
+    end
+
+    // Player ship.
+    when var.mode != 0
+        when var.invulnerability <= 0 or math.floor(var.elapsed * 14) % 2 == 0
+            when var.dash_timer > 0
+                draw.circle(var.canvas, var.player_x, var.player_y + 34, 36, color.rgba(40, 210, 255, 90))
+                draw.line(var.canvas, var.player_x, var.player_y + 20, var.player_x, var.player_y + 95, var.cyan)
+            end
+            draw.circle(var.canvas, var.player_x, var.player_y, 37, var.cyan_glow)
+            draw.circle(var.canvas, var.player_x, var.player_y, 23, color.rgb(24, 130, 175))
+            draw.circle(var.canvas, var.player_x, var.player_y - 6, 11, var.white)
+            draw.rect(var.canvas, var.player_x - 31, var.player_y + 12, 62, 8, var.cyan)
+            draw.rect(var.canvas, var.player_x - 49, var.player_y + 19, 18, 5, color.rgb(35, 145, 205))
+            draw.rect(var.canvas, var.player_x + 31, var.player_y + 19, 18, 5, color.rgb(35, 145, 205))
+        end
+    end
+
+    // Top HUD.
+    draw.rect(var.canvas, 28, 24, 1864, 116, color.rgba(9, 22, 40, 220))
+    draw.line(var.canvas, 28, 140, 1892, 140, color.rgba(65, 235, 255, 150))
+    draw.text(var.canvas, "NEON RIFT", 58, 45, var.cyan, 47)
+    draw.text(var.canvas, "SCORE " + text.from(math.floor(var.score)), 520, 58, var.white, 32)
+    draw.text(var.canvas, "LEVEL " + text.from(var.level), 900, 58, var.gold, 32)
+    draw.text(var.canvas, "HULL", 1370, 58, var.white, 28)
+
+    var.hud_i = 0
+    while var.hud_i < 3
+        when var.hud_i < var.hull
+            draw.rect(var.canvas, 1480 + var.hud_i * 45, 62, 32, 22, var.cyan)
+        else
+            draw.rect(var.canvas, 1480 + var.hud_i * 45, 62, 32, 22, color.rgb(58, 75, 92))
+        end
+        var.hud_i += 1
+    end
+
+    when var.mode == 0
+        draw.rect(var.canvas, 385, 285, 1150, 490, color.rgba(5, 14, 31, 228))
+        draw.rect(var.canvas, 385, 285, 1150, 4, var.cyan)
+        draw.text(var.canvas, "NEON RIFT", 600, 355, var.cyan, 94)
+        draw.text(var.canvas, "SURVIVE THE FALLING CORES", 620, 495, var.white, 39)
+        draw.text(var.canvas, "WASD / ARROWS  -  MOVE", 655, 580, var.muted, 29)
+        draw.text(var.canvas, "SPACE  -  DASH     P  -  PAUSE", 620, 628, var.muted, 29)
+        draw.text(var.canvas, "ENTER TO START", 765, 705, var.gold, 36)
+        draw.text(var.canvas, "DODGE RED CORES  |  COLLECT CYAN ENERGY", 580, 845, var.muted, 25)
+    end
+
+    when var.mode == 1
+        draw.text(var.canvas, "DASH", 58, 990, var.muted, 24)
+        when var.dash_cooldown <= 0
+            draw.rect(var.canvas, 150, 998, 170, 12, var.cyan)
+        else
+            draw.rect(var.canvas, 150, 998, 170 * (1 - var.dash_cooldown / 1.10), 12, color.rgb(40, 155, 190))
+        end
+        draw.text(var.canvas, "P TO PAUSE  |  ESC TO QUIT", 1490, 1000, var.muted, 22)
+    end
+
+    when var.mode == 3
+        draw.rect(var.canvas, 560, 390, 800, 270, color.rgba(5, 14, 31, 235))
+        draw.rect(var.canvas, 560, 390, 800, 4, var.cyan)
+        draw.text(var.canvas, "PAUSED", 820, 445, var.cyan, 76)
+        draw.text(var.canvas, "PRESS P OR ENTER TO RESUME", 665, 555, var.white, 30)
+    end
+
+    when var.mode == 2
+        draw.rect(var.canvas, 500, 350, 920, 370, color.rgba(12, 12, 30, 238))
+        draw.rect(var.canvas, 500, 350, 920, 4, var.red)
+        draw.text(var.canvas, "RIFT COLLAPSED", 650, 405, var.red, 68)
+        draw.text(var.canvas, "SCORE  " + text.from(math.floor(var.score)), 810, 515, var.white, 39)
+        draw.text(var.canvas, "BEST  " + text.from(var.best_score), 830, 575, var.gold, 30)
+        draw.text(var.canvas, "PRESS R OR ENTER TO RETRY", 665, 650, var.cyan, 31)
+    end
+
+    canvas.present(var.canvas)
+    window.update()
+end

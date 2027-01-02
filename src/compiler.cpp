@@ -757,6 +757,7 @@ struct VMGen {
     std::map<std::string, Func>& funcs;
     Checker& ck;
     std::vector<std::pair<size_t, Func*>> calls;
+    std::map<Func*, size_t> functionOffsets;
     struct Loop { std::vector<size_t> breaks, continues; size_t continueTarget = SIZE_MAX; };
     std::vector<Loop> loops;
 
@@ -792,8 +793,9 @@ struct VMGen {
         else if (operation == "/") op(LVM_DIV);
         else if (operation == "%") builtin(rtIndex("rt_mod"), 2);
     }
-    void compare(const std::string& operation) {
+    void compare(const std::string& operation, char type = 'n') {
         op(LVM_COMPARE);
+        op(type);
         op(operation == "==" ? LVM_CMP_EQ : operation == "!=" ? LVM_CMP_NE :
            operation == ">" ? LVM_CMP_GT : operation == "<" ? LVM_CMP_LT :
            operation == ">=" ? LVM_CMP_GE : LVM_CMP_LE);
@@ -845,10 +847,10 @@ struct VMGen {
                 if (left.type == 's') {
                     builtin(rtIndex("rt_text_eq"), 2);
                     if (o == "!=") op(LVM_NOT);
-                } else compare(o);
+                } else compare(o, left.type);
                 return;
             }
-            if (e.type == 'b') { compare(o); return; }
+            if (e.type == 'b') { compare(o, left.type); return; }
             numeric(o);
             return;
         }
@@ -956,7 +958,7 @@ struct VMGen {
                 expression(*s.kids[0]); store(endSlot, s.local);
             }
             size_t top = code.size();
-            load(counter, s.local); load(endSlot, s.local); compare("<");
+            load(counter, s.local); load(endSlot, s.local); compare("<", 'n');
             size_t out = jump(LVM_JUMP_IF_FALSE);
             if (each) { load(counter, s.local); store(s.kids[0]->slot, s.kids[0]->local); }
             loops.push_back({});
@@ -987,18 +989,15 @@ struct VMGen {
             if (!live.count(name)) continue;
             const size_t start = code.size();
             if (start > UINT32_MAX) throw std::runtime_error("interpreter bytecode is too large");
-            for (auto& c : calls) if (c.second == &f) patch(c.first, start);
+            functionOffsets[&f] = start;
             statement(*f.body);
             immediate(0);
             op(LVM_RETURN);
         }
         for (const auto& call : calls) {
-            auto it = funcs.find(call.second->name);
-            if (it == funcs.end() || !live.count(it->first)) throw std::runtime_error("internal interpreter error: missing function body");
-            // Function entry offsets were patched when each live body was emitted.
-            uint32_t target = 0;
-            memcpy(&target, &code[call.first], sizeof target);
-            if (!target) throw std::runtime_error("internal interpreter error: unresolved function call");
+            auto it = functionOffsets.find(call.second);
+            if (it == functionOffsets.end()) throw std::runtime_error("internal interpreter error: missing function body for fn." + call.second->name);
+            patch(call.first, it->second);
         }
     }
 };

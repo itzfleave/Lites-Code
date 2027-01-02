@@ -8,9 +8,11 @@ It opens in an Edge or Chrome app window and works offline. Nothing else has to 
 - Typing mistakes such as `shwo` are corrected (can be turned off in settings)
 - Debugger: click left of a line number for a breakpoint. `F5` debug/continue, `F10` over,
   `F8` into, `Shift+F8` out, `Shift+F5` stop. Variables and call stack are shown.
+- File actions: `Ctrl+S` save, `Ctrl+O` open folder, `Ctrl+Alt+N` new file.
+- Run `Ctrl+F5`, build app `Ctrl+Shift+B`, format `Shift+Alt+F`, command palette `Ctrl+Shift+P`.
 - Fullscreen `F11` (also in Settings)
-- Run `Ctrl+F5`, build app `Ctrl+Shift+B`, format `Shift+Alt+F`
-- Go to definition `F12`, rename `F2`, find and replace `Ctrl+F` / `Ctrl+H`
+- Go to definition `F12`, rename `F2`, find and replace `Ctrl+F` / `Ctrl+H`.
+  App-level shortcuts work while focus is outside the editor too.
 - Files, outline, search in folder, library installer, function reference
 
 Limits: the compiler reports one error at a time, so the Problems list can be incomplete until

@@ -1,7 +1,7 @@
 """Embed the Studio web files into a C++ header. usage: gen_files.py OUT.h"""
 import gzip, pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-files = [("/index.html", "studio/index.html"), ("/style.css", "studio/style.css"),
+files = [("/index.html", "studio/index.html"), ("/style.css", "studio/style.css"), ("/logo.png", "studio/logo.png"),
          ("/app.js", "studio/app.js"), ("/lang.js", "studio/lang.js"),
          ("/vs/loader.js", "third_party/monaco/loader.js.gz"),
          ("/vs/editor/editor.main.js", "third_party/monaco/editor.main.js.gz"),
@@ -11,7 +11,7 @@ files = [("/index.html", "studio/index.html"), ("/style.css", "studio/style.css"
          ("/vs/base/worker/workerMain.js", "third_party/monaco/workerMain.js.gz"),
          ("/vs/base/browser/ui/codicons/codicon/codicon.ttf", "third_party/monaco/codicon.ttf.gz")]
 types = {"html": "text/html; charset=utf-8", "css": "text/css; charset=utf-8",
-         "js": "application/javascript; charset=utf-8", "ttf": "font/ttf"}
+         "js": "application/javascript; charset=utf-8", "ttf": "font/ttf", "png": "image/png"}
 with open(sys.argv[1], "w") as out:
     rows = []
     for i, (name, path) in enumerate(files):

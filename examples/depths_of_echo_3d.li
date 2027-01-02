@@ -561,7 +561,7 @@ fn.draw_billboard (var.number.object_x, var.number.object_y, var.number.kind)
             when var.transform_y < list.get.number(var.wall_depth, var.depth_index)
                 var.edge_factor = math.abs(var.sx - var.sprite_screen_x) / math.max(1, var.sprite_width / 2)
                 var.shade = math.max(75, 255 - var.edge_factor * 100)
-                var.face_color = color.rgb(var.shade * (var.kind == 2 ? 1 : 0.32), var.shade * (var.kind == 1 ? 0.85 : 0.36), var.shade)
+                var.face_color = var.cyan
                 when var.kind == 2
                     var.face_color = color.rgb(var.shade, var.shade * 0.22, var.shade * 0.38)
                 else when var.kind == 3

@@ -22,7 +22,7 @@
 #endif
 namespace fs = std::filesystem;
 using std::string;
-static const char* VERSION = "0.1.0";
+static const char* VERSION = "0.2.0";
 #ifdef _WIN32
 static const bool HOST_WINDOWS = true;
 #else

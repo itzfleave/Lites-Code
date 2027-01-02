@@ -29,7 +29,7 @@ static const bool HOST_WINDOWS = true;
 static const bool HOST_WINDOWS = false;
 #endif
 
-struct Options { string source, output; bool windows = HOST_WINDOWS; int gui = -1; };
+struct Options { string source, output; bool windows = HOST_WINDOWS; int gui = -1; bool debug = false; };
 
 static void writeFile(const fs::path& p, const string& data) {
     FILE* f = fopen(p.string().c_str(), "wb");
@@ -49,7 +49,7 @@ static fs::path build(Options o) {
     if (o.source.empty()) o.source = defaultSource();
     fs::path src = fs::absolute(o.source);
     if (src.extension() != ".li") throw std::runtime_error("error: Lites source files end in .li");
-    Program p = compileFile(src.string(), o.windows);
+    Program p = compileFile(src.string(), o.windows, o.debug);
     bool gui = o.gui < 0 ? p.usesWindow : o.gui == 1;
     bool project = src.filename() == "project.li";
     fs::path out = o.output.empty()
@@ -177,9 +177,21 @@ static int runTests() {
     return failed ? 1 : 0;
 }
 
+#include "studio_server.h"
+static int studio(const string& open) {
+    StudioHost host;
 #ifdef _WIN32
-#include "studio.h"
+    wchar_t self[4096]; GetModuleFileNameW(0, self, 4096); host.self = fs::path(self).u8string();
+#else
+    host.self = fs::read_symlink("/proc/self/exe").string();
 #endif
+    host.build = [](const string& source, const string& out, bool debug) {
+        Options o; o.source = fs::u8path(source).string(); o.output = fs::u8path(out).string(); o.debug = debug; o.gui = debug || out.find("-run") != string::npos ? 0 : -1;
+        return build(o).u8string();
+    };
+    host.newProject = [](const string& name) { newProject(fs::u8path(name).string()); };
+    return runStudio(host, open);
+}
 #include "install.h"
 
 static void help() {
@@ -195,7 +207,7 @@ static void help() {
          "  lites check [file.li]     find errors without building\n"
          "  lites test                run every tests/*.li\n"
          "  lites clean               delete the project's build folder\n"
-         "  lites studio [file.li]    open the Lites Studio app (Windows)\n"
+         "  lites studio [file.li]    open the Lites Studio IDE\n"
          "  lites install NAME...     install libraries (folder, file.li, owner/repo, URL, name)\n"
          "  lites install -r FILE     install everything listed in FILE\n"
          "  lites uninstall NAME      remove a library\n"
@@ -214,8 +226,8 @@ int main(int argc, char** argv) {
         SetConsoleOutputCP(CP_UTF8);
         DWORD pids[2];
         if (a.empty() && GetConsoleProcessList(pids, 2) == 1) { FreeConsole(); return studio(""); }   // double-clicked
-        if (!a.empty() && a[0] == "studio") return studio(a.size() > 1 ? a[1] : "");
 #endif
+        if (!a.empty() && a[0] == "studio") return studio(a.size() > 1 ? a[1] : "");
         if (a.empty() || a[0] == "help" || a[0] == "--help") { help(); return 0; }
         const string cmd = a[0];
         if (cmd == "version" || cmd == "--version") { printf("lites %s\n", VERSION); return 0; }

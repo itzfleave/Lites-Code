@@ -8,6 +8,7 @@
 #include <cmath>
 #include <string>
 #include <vector>
+#include <set>
 #include <unordered_set>
 #include <unordered_map>
 #include <algorithm>
@@ -413,6 +414,113 @@ F(rt_map_text) {
     out += "}";
     return T(out);
 }
+// ---------- debugger (only used by programs Lites Studio builds for debugging) ----------
+// Events go to stderr as lines starting with \x1e; commands are read from stdin while paused.
+struct DbgVar { std::string name; char type; int slot; };
+struct DbgFunc { std::string name; std::vector<DbgVar> vars; };
+struct DbgFrame { int func, line, file; u64* rbp; };
+static std::vector<DbgFunc> dbgFuncs;
+static std::vector<DbgFrame> dbgStack;
+static std::set<std::string> dbgBreaks;        // "file.li:12"
+static int dbgMode = 1;                        // 0 run, 1 step into, 2 step over, 3 step out
+static size_t dbgDepth = 0;
+
+static std::string dbgQuote(const std::string& s) {
+    std::string o = "\"";
+    for (unsigned char c : s.substr(0, 300)) {
+        if (c == '"' || c == '\\') { o += '\\'; o += (char)c; }
+        else if (c < 32) { char b[8]; snprintf(b, sizeof b, "\\u%04x", c); o += b; }
+        else o += (char)c;
+    }
+    return o + "\"";
+}
+static void dbgReadBreaks(const std::string& list) {
+    dbgBreaks.clear();
+    size_t at = 0;
+    while (at < list.size()) {
+        size_t end = list.find(';', at); if (end == std::string::npos) end = list.size();
+        if (end > at) dbgBreaks.insert(list.substr(at, end - at));
+        at = end + 1;
+    }
+}
+static std::string dbgValue(char t, u64 v) {
+    char b[80];
+    if (t == 'n') { double d = N(v); if (d == std::floor(d) && std::fabs(d) < 1e15) snprintf(b, sizeof b, "%.0f", d == 0 ? 0.0 : d); else snprintf(b, sizeof b, "%.10g", d); return b; }
+    if (t == 'b') return N(v) != 0 ? "true" : "false";
+    if (t == 's') return v ? "\"" + S(v) + "\"" : "(not set)";
+    if (t == 'p') { snprintf(b, sizeof b, "color 0x%08x", (unsigned)v); return b; }
+    if (t == 'i') return v ? "image" : "(not set)";
+    if (t == 'l') {
+        if (v == 0 || v >= listHandles.size() || !listHandles[v]) return "(no list)";
+        const LitesList& l = *listHandles[v];
+        std::string o = "list of " + std::to_string(l.values.size()) + " [";
+        for (size_t i = 0; i < l.values.size() && i < 20; i++) o += (i ? ", " : "") + dbgValue(l.type, l.values[i]);
+        return o + (l.values.size() > 20 ? ", ...]" : "]");
+    }
+    return v ? "map" : "(not set)";
+}
+static void dbgPause(const char* reason) {
+    fflush(stdout);
+    std::string o = "\x1e{\"reason\":" + dbgQuote(reason) + ",\"stack\":[";
+    for (size_t i = dbgStack.size(); i-- > 0;) {
+        const DbgFrame& f = dbgStack[i];
+        const DbgFunc& fn = dbgFuncs[f.func];
+        o += "{\"name\":" + dbgQuote(fn.name) + ",\"file\":" + dbgQuote(files[f.file]) + ",\"line\":" + std::to_string(f.line) + ",\"vars\":[";
+        bool first = true;
+        for (auto& v : fn.vars) {
+            u64 raw = f.func == 0 ? G[v.slot] : f.rbp[-(v.slot + 1)];
+            o += std::string(first ? "" : ",") + "[" + dbgQuote(v.name) + "," + dbgQuote(dbgValue(v.type, raw)) + "]";
+            first = false;
+        }
+        o += "]}"; if (i) o += ",";
+    }
+    o += "]}\n";
+    fputs(o.c_str(), stderr); fflush(stderr);
+    for (;;) {
+        std::string c; int ch;
+        while ((ch = getchar()) != EOF && ch != '\n') if (ch != '\r') c += (char)ch;
+        if (c.rfind("break ", 0) == 0) { dbgReadBreaks(c.substr(6)); continue; }
+        if (c == "continue") dbgMode = 0;
+        else if (c == "into") dbgMode = 1;
+        else if (c == "over") { dbgMode = 2; dbgDepth = dbgStack.size(); }
+        else if (c == "out") { dbgMode = 3; dbgDepth = dbgStack.size(); }
+        else if (ch == EOF || c == "stop") exit(0);
+        else continue;
+        break;
+    }
+}
+F(rt_dbg_start) {
+    const std::string& info = S(a[0]);
+    size_t at = 0;
+    while (at < info.size()) {
+        size_t end = info.find('\n', at); if (end == std::string::npos) end = info.size();
+        std::string line = info.substr(at, end - at); at = end + 1;
+        DbgFunc f; size_t p = line.find('\t');
+        f.name = line.substr(0, p);
+        while (p != std::string::npos) {
+            size_t q = line.find('\t', p + 1);
+            std::string part = line.substr(p + 1, q == std::string::npos ? q : q - p - 1); p = q;
+            size_t c = part.find(':');
+            f.vars.push_back({part.substr(0, c), part[c + 1], atoi(part.c_str() + c + 3)});
+        }
+        dbgFuncs.push_back(f);
+    }
+    if (const char* b = getenv("LITES_BREAK")) dbgReadBreaks(b);
+    const char* stop = getenv("LITES_STOP_AT_START");
+    dbgMode = stop && *stop == '1' ? 1 : 0;
+    return 0;
+}
+F(rt_dbg_line) {
+    const int func = (int)N(a[1]), line = (int)(G[0] & 0xffffff), file = (int)(G[0] >> 24);
+    const size_t depth = (size_t)G[1] + 1;                 // G[1] counts active function calls
+    dbgStack.resize(depth, DbgFrame{0, 0, 0, nullptr});
+    dbgStack.back() = {func, line, file, (u64*)(uintptr_t)a[0]};
+    const bool breakpoint = !dbgBreaks.empty() && dbgBreaks.count(files[file] + ":" + std::to_string(line));
+    const bool step = dbgMode == 1 || (dbgMode == 2 && depth <= dbgDepth) || (dbgMode == 3 && depth < dbgDepth);
+    if (breakpoint || step) dbgPause(breakpoint ? "breakpoint" : "step");
+    return 0;
+}
+
 F(rt_error_div) { fail("division by zero"); }
 F(rt_error_depth) { fail("functions called themselves too deeply (more than 5000 levels)"); }
 F(rt_mod) { if (N(a[1]) == 0) fail("division by zero"); return V(std::fmod(N(a[0]), N(a[1]))); }

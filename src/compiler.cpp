@@ -76,6 +76,7 @@ static std::string resolveModule(const std::string& mod, const std::string& from
 }
 
 std::vector<std::string> FILES;
+const std::map<std::string, std::string>* OVERLAY = nullptr;
 [[noreturn]] void err(int file, int line, const std::string& m) {
     throw std::runtime_error(FILES[file] + ":" + std::to_string(line) + ": error: " + m);
 }
@@ -306,11 +307,19 @@ struct Parser {
         return t[j].kind == 4 && t[j].s == "{";
     }
     void parseFile(const std::string& path, Node& main) {
-        FILE* f = fopen(path.c_str(), "rb");
-        if (!f) throw std::runtime_error("error: cannot open " + path);
-        std::string src; char buf[4096]; size_t n;
-        while ((n = fread(buf, 1, sizeof buf, f))) src.append(buf, n);
-        fclose(f);
+        std::string src; bool fromEditor = false;
+        if (OVERLAY) {
+            std::error_code ec;
+            auto it = OVERLAY->find(fs::weakly_canonical(path, ec).string());
+            if (it != OVERLAY->end()) { src = it->second; fromEditor = true; }
+        }
+        if (!fromEditor) {
+            FILE* f = fopen(path.c_str(), "rb");
+            if (!f) throw std::runtime_error("error: cannot open " + path);
+            char buf[4096]; size_t n;
+            while ((n = fread(buf, 1, sizeof buf, f))) src.append(buf, n);
+            fclose(f);
+        }
         src = lites::normalizeSimpleSyntax(src);
         file = (int)FILES.size(); FILES.push_back(fs::path(path).filename().string());
         used.insert(fs::weakly_canonical(path).string());
@@ -462,6 +471,7 @@ struct Checker {
     std::vector<std::string> strings;
     std::vector<Plugin> plugins;
     std::map<std::string, int> stringSlots;
+    std::map<std::string, std::map<std::string, Var>> localsOf;   // for the debugger
     int internString(const std::string& value) {
         auto found = stringSlots.find(value);
         if (found != stringSlots.end()) return found->second;
@@ -506,6 +516,7 @@ struct Checker {
         }
         if (!givesValue(*f.body)) f.ret = 'v';   // known up front, so recursion checks correctly
         stmt(*f.body);
+        localsOf[f.name] = mine;
         if (!f.ret) f.ret = 'v';
         f.state = 2; locals = savedLocals; fn = savedFn; loops = savedLoops;
     }
@@ -897,8 +908,17 @@ struct Gen {
         finishLib(e.bi, s);
     }
     std::vector<std::pair<size_t, int>> strRefs;
+    bool debug = false;
+    int funcId = 0;                      // 0 = top level, used by the debugger
 
-    void markLine(const Node& s) { b({0x49, 0xC7, 0x86}); d32(0); d32((s.file << 24) | std::min(s.line, 0xffffff)); }
+    void markLine(const Node& s) {
+        b({0x49, 0xC7, 0x86}); d32(0); d32((s.file << 24) | std::min(s.line, 0xffffff));
+        if (!debug) return;
+        int slots = reserve(2);
+        b({0x48, 0x89, 0xE8}); arg(0);                                 // the frame, to read locals
+        num(funcId); arg(1);
+        finishLib(rtIndex("rt_dbg_line"), slots);
+    }
     void loopEnd(size_t contTarget, size_t top) {
         for (size_t a : loops.back().cont) patch(a, contTarget);
         back(top);
@@ -907,7 +927,7 @@ struct Gen {
     }
     void stmt(const Node& s) {
         if (s.k == "block") { for (auto& x : s.kids) stmt(*x); return; }
-        markLine(s);
+        if (!debug || (s.k != "while" && s.k != "game")) markLine(s);   // loops mark themselves
         if (s.k == "expr") { expr(*s.kids[0]); return; }
         if (s.k == "assign") {
             const Node& v = *s.kids[0];
@@ -995,8 +1015,9 @@ struct Gen {
 };
 }  // namespace
 
-Program compileFile(const std::string& path, bool windows) {
+Program compileFile(const std::string& path, bool windows, bool debug, const std::map<std::string, std::string>* overlay) {
     FILES.clear();
+    OVERLAY = overlay;
     std::map<std::string, Func> funcs; std::set<std::string> used; std::vector<Plugin> pendingPlugins;
     Node main; main.k = "block";
     Parser p(funcs, used, pendingPlugins); p.parseFile(path, main);
@@ -1016,16 +1037,36 @@ Program compileFile(const std::string& path, bool windows) {
     for (auto& [n, f] : funcs) ck.function(f);
     for (auto& [n, f] : funcs) if (f.ret != 'v' && !returns(*f.body)) err(f.file, f.line, "fn." + n + " does not return a value on every path");
 
+    std::set<std::string> live;
+    reach(funcs, main, live);
+    // Names and types of every variable, so the debugger can show them.
+    std::string info;
+    int infoSlot = -1;
+    if (debug) {
+        auto describe = [&](const std::string& name, const std::map<std::string, Var>& vars) {
+            info += name;
+            for (auto& [n, v] : vars) info += "\t" + n + ":" + std::string(1, v.type) + ":" + std::to_string(v.slot);
+            info += "\n";
+        };
+        describe("main", ck.globals);
+        for (auto& [n, f] : funcs) if (live.count(n)) describe("fn." + n, ck.localsOf[n]);
+        infoSlot = (int)ck.strings.size(); ck.strings.push_back(info);
+    }
+
     Gen g(windows, funcs, ck);
+    g.debug = debug;
     // entry(table, globals): save callee-saved registers, set up r15/r14, run top level
     g.b({0x41, 0x57, 0x41, 0x56, 0x57, 0x53});                        // push r15, r14, rdi, rbx
     if (windows) g.b({0x49, 0x89, 0xCF, 0x49, 0x89, 0xD6}); else g.b({0x49, 0x89, 0xFF, 0x49, 0x89, 0xF6});
     g.b({0x55, 0x48, 0x89, 0xE5});                                    // rsp is now 16-byte aligned
+    if (debug) {
+        int s = g.reserve(1);
+        g.b({0x49, 0x8B, 0x86}); g.strRefs.push_back({g.c.size(), infoSlot}); g.d32(0);
+        g.arg(0); g.finishLib(rtIndex("rt_dbg_start"), s);
+    }
     g.stmt(main);
     g.b({0x48, 0x89, 0xEC, 0x5D, 0x5B, 0x5F, 0x41, 0x5E, 0x41, 0x5F, 0xC3});
-    std::set<std::string> live;
-    reach(funcs, main, live);
-    for (auto& [n, f] : funcs) if (live.count(n)) g.function(f);
+    for (auto& [n, f] : funcs) if (live.count(n)) { g.funcId++; g.function(f); }
     for (auto& [at, f] : g.fixups) g.patch(at, f->offset);
     for (auto& [at, idx] : g.strRefs) { int32_t off = 8 * (ck.nglobals + idx); memcpy(&g.c[at], &off, 4); }
 

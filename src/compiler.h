@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include <string>
 #include <vector>
 struct PluginFunc {
@@ -19,4 +20,7 @@ struct Program {
     bool usesWindow = false;
 };
 // Throws std::runtime_error with "file:line: error: ..." on a bad program.
-Program compileFile(const std::string& path, bool windows);
+// debug: call the runtime before every statement (Lites Studio debugger).
+// overlay: unsaved editor text, used instead of the file with that canonical path.
+Program compileFile(const std::string& path, bool windows, bool debug = false,
+                    const std::map<std::string, std::string>* overlay = nullptr);

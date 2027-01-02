@@ -36,6 +36,7 @@
 #include "font.h"
 #include "bigfont.h"
 #include "builtins.h"
+#include "vm_bytecode.h"
 
 typedef uint64_t u64;
 static u64* G;                              // program globals; G[0] is the current line
@@ -1052,6 +1053,197 @@ typedef u64 (*Fn)(const u64*);
 static Fn table[] = { BUILTINS(X) };
 #undef X
 
+// ---------- portable bytecode interpreter ----------
+static void runBytecode(const std::string& code, std::vector<u64>& mem, unsigned globals, const std::vector<Fn>& full) {
+    struct Frame { size_t returnPc; std::vector<u64> locals; };
+    std::vector<Frame> frames;
+    std::vector<u64> stack;
+    size_t pc = 0;
+    auto read8 = [&]() -> uint8_t {
+        if (pc >= code.size()) fail("interpreter bytecode is damaged");
+        return (uint8_t)code[pc++];
+    };
+    auto read32 = [&]() -> uint32_t {
+        if (pc + 4 > code.size()) fail("interpreter bytecode is damaged");
+        uint32_t value; memcpy(&value, code.data() + pc, 4); pc += 4; return value;
+    };
+    auto read64 = [&]() -> uint64_t {
+        if (pc + 8 > code.size()) fail("interpreter bytecode is damaged");
+        uint64_t value; memcpy(&value, code.data() + pc, 8); pc += 8; return value;
+    };
+    auto pop = [&]() -> u64 {
+        if (stack.empty()) fail("interpreter stack underflow");
+        u64 value = stack.back(); stack.pop_back(); return value;
+    };
+    auto call = [&](uint32_t index, uint32_t argc) {
+        if (index >= full.size()) fail("interpreter called an unknown built-in");
+        if (argc > stack.size()) fail("interpreter stack underflow in built-in call");
+        std::vector<u64> args(argc);
+        for (uint32_t i = argc; i > 0; --i) args[i - 1] = pop();
+        stack.push_back(full[index](args.data()));
+    };
+
+    while (pc < code.size()) {
+        const uint8_t instruction = read8();
+        switch (instruction) {
+        case LVM_HALT:
+            return;
+        case LVM_PUSH_IMM:
+            stack.push_back(read64());
+            break;
+        case LVM_PUSH_STRING: {
+            uint32_t index = read32();
+            if ((uint64_t)globals + index >= mem.size()) fail("interpreter string index is invalid");
+            stack.push_back(mem[globals + index]);
+            break;
+        }
+        case LVM_LOAD: {
+            uint8_t local = read8(); uint32_t slot = read32();
+            if (local) {
+                if (frames.empty() || slot >= frames.back().locals.size()) fail("interpreter local variable slot is invalid");
+                stack.push_back(frames.back().locals[slot]);
+            } else {
+                if (slot >= globals) fail("interpreter global variable slot is invalid");
+                stack.push_back(mem[slot]);
+            }
+            break;
+        }
+        case LVM_STORE: {
+            uint8_t local = read8(); uint32_t slot = read32(); u64 value = pop();
+            if (local) {
+                if (frames.empty() || slot >= frames.back().locals.size()) fail("interpreter local variable slot is invalid");
+                frames.back().locals[slot] = value;
+            } else {
+                if (slot >= globals) fail("interpreter global variable slot is invalid");
+                mem[slot] = value;
+            }
+            break;
+        }
+        case LVM_CALL_BUILTIN: {
+            uint32_t index = read32(), argc = read32();
+            call(index, argc);
+            break;
+        }
+        case LVM_CALL_USER: {
+            uint32_t target = read32(), argc = read32(), localCount = read32();
+            if (target >= code.size() || argc > stack.size() || localCount < argc)
+                fail("interpreter function call metadata is invalid");
+            if (frames.size() >= 5000) {
+                if (full.size() > 1) full[1](nullptr);
+                fail("interpreter call depth exceeded");
+            }
+            std::vector<u64> args(argc);
+            for (uint32_t i = argc; i > 0; --i) args[i - 1] = pop();
+            Frame frame; frame.returnPc = pc; frame.locals.assign(localCount, 0);
+            for (uint32_t i = 0; i < argc; ++i) frame.locals[i] = args[i];
+            frames.push_back(std::move(frame));
+            if (G && globals > 1) G[1] = (u64)frames.size();
+            pc = target;
+            break;
+        }
+        case LVM_RETURN: {
+            u64 result = pop();
+            if (frames.empty()) fail("return reached outside an interpreter function");
+            size_t returnPc = frames.back().returnPc;
+            frames.pop_back();
+            if (G && globals > 1) G[1] = (u64)frames.size();
+            pc = returnPc;
+            stack.push_back(result);
+            break;
+        }
+        case LVM_POP:
+            (void)pop();
+            break;
+        case LVM_NEG: {
+            double value = N(pop());
+            stack.push_back(V(-value));
+            break;
+        }
+        case LVM_NOT: {
+            double value = N(pop());
+            stack.push_back(B(value == 0.0));
+            break;
+        }
+        case LVM_ADD:
+        case LVM_SUB:
+        case LVM_MUL:
+        case LVM_DIV: {
+            double right = N(pop()), left = N(pop());
+            if (instruction == LVM_DIV && right == 0.0) {
+                if (!full.empty()) full[0](nullptr);
+                fail("division by zero");
+            }
+            double result = instruction == LVM_ADD ? left + right :
+                            instruction == LVM_SUB ? left - right :
+                            instruction == LVM_MUL ? left * right : left / right;
+            stack.push_back(V(result));
+            break;
+        }
+        case LVM_MOD: {
+            double right = N(pop()), left = N(pop());
+            if (right == 0.0) fail("division by zero");
+            stack.push_back(V(std::fmod(left, right)));
+            break;
+        }
+        case LVM_COMPARE: {
+            uint8_t type = read8(), comparison = read8();
+            u64 rightRaw = pop(), leftRaw = pop();
+            bool result = false;
+            if (comparison == LVM_CMP_EQ || comparison == LVM_CMP_NE) {
+                bool equal;
+                if (type == 'n' || type == 'b') {
+                    const double left = N(leftRaw), right = N(rightRaw);
+                    // Match the current native backend's UCOMISD + SETE behavior,
+                    // which treats unordered floating-point comparisons as equal.
+                    equal = left == right || std::isnan(left) || std::isnan(right);
+                } else equal = leftRaw == rightRaw;
+                result = comparison == LVM_CMP_EQ ? equal : !equal;
+            } else {
+                double left = N(leftRaw), right = N(rightRaw);
+                result = comparison == LVM_CMP_GT ? left > right :
+                         comparison == LVM_CMP_LT ? left < right :
+                         comparison == LVM_CMP_GE ? left >= right : left <= right;
+            }
+            stack.push_back(B(result));
+            break;
+        }
+        case LVM_JUMP: {
+            uint32_t target = read32();
+            if (target >= code.size()) fail("interpreter jump target is invalid");
+            pc = target;
+            break;
+        }
+        case LVM_JUMP_IF_FALSE: {
+            uint32_t target = read32(); double condition = N(pop());
+            if (condition == 0.0) {
+                if (target >= code.size()) fail("interpreter jump target is invalid");
+                pc = target;
+            }
+            break;
+        }
+        case LVM_LINE:
+            if (G) G[0] = (u64)read32();
+            else (void)read32();
+            break;
+        case LVM_SWAP: {
+            if (stack.size() < 2) fail("interpreter stack underflow");
+            std::iter_swap(stack.end() - 1, stack.end() - 2);
+            break;
+        }
+        case LVM_ROTATE3: {
+            if (stack.size() < 3) fail("interpreter stack underflow");
+            auto first = stack.end() - 3;
+            u64 a = *first, b = *(first + 1), c = *(first + 2);
+            *first = b; *(first + 1) = c; *(first + 2) = a;
+            break;
+        }
+        default:
+            fail("unknown interpreter bytecode instruction %u", (unsigned)instruction);
+        }
+    }
+    fail("interpreter bytecode ended without a halt instruction");
+}
+
 // ---------- loader ----------
 static std::string selfPath() {
     char p[4096] = {};
@@ -1088,6 +1280,8 @@ int main() {
         plugs.push_back(std::move(pl));
     }
     guiApp = u32() != 0;
+    std::string bytecode = p < d.size() ? str() : std::string(); // absent in older native-only apps
+    if (p != d.size()) fail("program file has unexpected trailing data");
     if (const char* e = getenv("LITES_FRAMES")) maxFrames = atol(e);
     G = mem.data();
 
@@ -1120,18 +1314,25 @@ int main() {
     }
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
-    void* m = VirtualAlloc(0, code.size(), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    if (!m) fail("out of memory");
-    memcpy(m, code.data(), code.size()); DWORD old;
-    if (!VirtualProtect(m, code.size(), PAGE_EXECUTE_READ, &old)) fail("cannot make the program executable");
-    FlushInstructionCache(GetCurrentProcess(), m, code.size());
-#else
-    void* m = mmap(0, code.size(), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (m == MAP_FAILED) fail("out of memory");
-    memcpy(m, code.data(), code.size());
-    if (mprotect(m, code.size(), PROT_READ | PROT_EXEC)) fail("cannot make the program executable");
 #endif
-    ((void (*)(Fn*, u64*))m)(full.data(), G);
+    if (!bytecode.empty()) {
+        runBytecode(bytecode, mem, globals, full);
+    } else {
+        if (code.empty()) fail("program contains neither native code nor interpreter bytecode");
+#ifdef _WIN32
+        void* m = VirtualAlloc(0, code.size(), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (!m) fail("out of memory");
+        memcpy(m, code.data(), code.size()); DWORD old;
+        if (!VirtualProtect(m, code.size(), PAGE_EXECUTE_READ, &old)) fail("cannot make the program executable");
+        FlushInstructionCache(GetCurrentProcess(), m, code.size());
+#else
+        void* m = mmap(0, code.size(), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (m == MAP_FAILED) fail("out of memory");
+        memcpy(m, code.data(), code.size());
+        if (mprotect(m, code.size(), PROT_READ | PROT_EXEC)) fail("cannot make the program executable");
+#endif
+        ((void (*)(Fn*, u64*))m)(full.data(), G);
+    }
     // a picture shown outside a game loop stays up until the window is closed
     while (winOpen && !usedGameLoop && !quitting) tick();
     if (!usedGameLoop) finishSounds();

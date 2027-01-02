@@ -1,0 +1,116 @@
+// Exercise language features through both the bytecode interpreter and native compiler.
+var.total = 0
+repeat 4
+    var.total += 2
+end
+test.expect(var.total == 8, "repeat loop and numeric assignment")
+
+fn.multiply (var.left, var.right = 3)
+    return var.left * var.right
+end
+var.product = multiply(5)
+test.expect(var.product == 15, "function call and default parameter")
+
+fn.factorial (var.n)
+    when var.n <= 1
+        return 1
+    else
+        return var.n * factorial(var.n - 1)
+    end
+end
+test.expect(factorial(5) == 120, "recursive function calls")
+
+var.skip_sum = 0
+var.i = 0
+while var.i < 5
+    var.i += 1
+    when var.i == 2
+        continue
+    end
+    var.skip_sum += var.i
+end
+test.expect(var.skip_sum == 13, "while loop and continue")
+
+var.items = array.create()
+array.push.number(var.items, 7)
+array.push.number(var.items, 11)
+test.expect(array.length(var.items) == 2, "dynamic array length")
+test.expect(array.get.number(var.items, 1) == 11, "dynamic array indexing")
+
+var.scores = map.create()
+map.set.number(var.scores, "Fleave", 42)
+test.expect(map.has(var.scores, "Fleave"), "map key lookup")
+test.expect(map.get.number(var.scores, "Fleave") == 42, "map value lookup")
+
+var.label = "score=" + map.get.number(var.scores, "Fleave")
+test.expect(var.label == "score=42", "text conversion and concatenation")
+
+var.color_value = color.rgb(12, 34, 56)
+test.expect(var.color_value.red == 12, "color channel read")
+var.color_value.green = 99
+test.expect(var.color_value.green == 99, "color channel write")
+
+var.logical = true and (factorial(3) == 6)
+test.expect(var.logical, "boolean logic and short circuit");
+
+fn.local_math (var.x)
+    var.local_value = var.x + 1
+    return var.local_value
+end
+test.expect(local_math(9) == 10, "function-local variable storage")
+
+var.range_total = 0
+for var.range_index in range (1, 4)
+    var.range_total += var.range_index
+end
+test.expect(var.range_total == 6, "range loop and loop-variable assignment")
+
+fn.change_color ()
+    var.color_value.red = 30
+    return 4
+end
+var.color_value.red += change_color()
+test.expect(var.color_value.red == 34, "color compound assignment with side effects")
+
+test.expect(text.contains("interpreter", "pret"), "text built-in call")
+test.expect(math.sqrt(81) == 9, "math built-in call")
+test.expect(math.abs(-12) == 12, "absolute value")
+test.expect(-(-5) == 5, "unary minus")
+test.expect(17 % 5 == 2, "remainder")
+
+var.flags = list.create()
+list.push.bool(var.flags, true)
+list.push.bool(var.flags, false)
+test.expect(list.length(var.flags) == 2, "boolean list length")
+test.expect(list.get.bool(var.flags, 0), "boolean list read")
+list.free(var.flags)
+
+var.bool_map = map.create()
+map.set.bool(var.bool_map, "enabled", true)
+test.expect(map.get.bool(var.bool_map, "enabled"), "boolean map value")
+map.free(var.bool_map)
+
+var.words = text.split("one,two,three", ",")
+test.expect(list.get.text(var.words, 1) == "two", "text split result")
+test.expect(text.join(var.words, "-") == "one-two-three", "text join result")
+list.free(var.words)
+
+var.picture = image.create(2, 2)
+image.pixel.set(var.picture, 0, 0, color.rgb(12, 34, 56))
+var.pixel = image.pixel.get(var.picture, 0, 0)
+test.expect(var.pixel.red == 12, "image pixel red channel")
+test.expect(var.pixel.green == 34, "image pixel green channel")
+var.inverted = image.filter.invert(var.picture)
+test.expect(image.width(var.inverted) == 2, "image filter output width")
+image.free(var.inverted)
+image.free(var.picture)
+
+var.temp_path = "build/lites-parity-test.txt"
+file.write(var.temp_path, "shared runtime")
+test.expect(file.read(var.temp_path) == "shared runtime", "file write and read")
+test.expect(file.exists(var.temp_path), "file existence check")
+file.delete(var.temp_path)
+
+var.not_a_number = math.sqrt(-1)
+test.expect(var.not_a_number == var.not_a_number, "unordered floating-point equality matches native behavior")
+test.expect(not (var.not_a_number != var.not_a_number), "unordered inequality matches native behavior")

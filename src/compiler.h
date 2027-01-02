@@ -14,6 +14,7 @@ struct Plugin {
 };
 struct Program {
     std::string code;                 // x86-64 machine code
+    std::string bytecode;            // portable Lites VM bytecode
     unsigned globals = 0;
     std::vector<std::string> strings, files;
     std::vector<Plugin> plugins;
@@ -23,4 +24,5 @@ struct Program {
 // debug: call the runtime before every statement (Lites Studio debugger).
 // overlay: unsaved editor text, used instead of the file with that canonical path.
 Program compileFile(const std::string& path, bool windows, bool debug = false,
-                    const std::map<std::string, std::string>* overlay = nullptr);
+                    const std::map<std::string, std::string>* overlay = nullptr,
+                    bool generateNative = true, bool generateBytecode = true);

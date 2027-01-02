@@ -1,5 +1,6 @@
 ﻿// Lites compiler: lexer -> parser -> AST -> type checker -> x86-64 code.
 #include "compiler.h"
+#include "vm_bytecode.h"
 #include "simple_syntax.h"
 #include "builtins.h"
 #include "userlibs.h"
@@ -750,6 +751,258 @@ void reach(std::map<std::string, Func>& funcs, const Node& n, std::set<std::stri
     for (auto& k : n.kids) if (k) reach(funcs, *k, live);
 }
 
+// ---------- portable VM bytecode generator ----------
+struct VMGen {
+    std::string code;
+    std::map<std::string, Func>& funcs;
+    Checker& ck;
+    std::vector<std::pair<size_t, Func*>> calls;
+    std::map<Func*, size_t> functionOffsets;
+    struct Loop { std::vector<size_t> breaks, continues; };
+    std::vector<Loop> loops;
+
+    VMGen(std::map<std::string, Func>& f, Checker& c) : funcs(f), ck(c) {}
+    void op(uint8_t v) { code.push_back((char)v); }
+    void u32(uint32_t v) { code.append((const char*)&v, sizeof v); }
+    void u64(uint64_t v) { code.append((const char*)&v, sizeof v); }
+    void immediate(double v) { uint64_t bits; memcpy(&bits, &v, sizeof bits); op(LVM_PUSH_IMM); u64(bits); }
+    void raw(uint64_t v) { op(LVM_PUSH_IMM); u64(v); }
+    size_t jump(uint8_t instruction) { op(instruction); size_t at = code.size(); u32(0); return at; }
+    void patch(size_t at, size_t target) {
+        if (target > UINT32_MAX) throw std::runtime_error("interpreter bytecode is too large");
+        uint32_t value = (uint32_t)target;
+        memcpy(&code[at], &value, sizeof value);
+    }
+    void load(int slot, bool local) { op(LVM_LOAD); op(local ? 1 : 0); u32((uint32_t)slot); }
+    void store(int slot, bool local) { op(LVM_STORE); op(local ? 1 : 0); u32((uint32_t)slot); }
+    void builtin(int index, int argc) { op(LVM_CALL_BUILTIN); u32((uint32_t)index); u32((uint32_t)argc); }
+    void line(const Node& n) {
+        uint32_t packed = ((uint32_t)n.file << 24) | (uint32_t)std::min(n.line, 0xffffff);
+        op(LVM_LINE); u32(packed);
+    }
+    void toText(char t) {
+        const char* sym = t == 'n' ? "rt_num_text" : t == 'b' ? "rt_bool_text" :
+                          t == 'p' ? "rt_pixel_text" : t == 'i' ? "rt_image_text" :
+                          t == 'l' ? "rt_list_text" : t == 'm' ? "rt_map_text" : nullptr;
+        if (sym) builtin(rtIndex(sym), 1);
+    }
+    void numeric(const std::string& operation) {
+        if (operation == "+") op(LVM_ADD);
+        else if (operation == "-") op(LVM_SUB);
+        else if (operation == "*") op(LVM_MUL);
+        else if (operation == "/") op(LVM_DIV);
+        else if (operation == "%") builtin(rtIndex("rt_mod"), 2);
+    }
+    void compare(const std::string& operation, char type = 'n') {
+        op(LVM_COMPARE);
+        op(type);
+        op(operation == "==" ? LVM_CMP_EQ : operation == "!=" ? LVM_CMP_NE :
+           operation == ">" ? LVM_CMP_GT : operation == "<" ? LVM_CMP_LT :
+           operation == ">=" ? LVM_CMP_GE : LVM_CMP_LE);
+    }
+    void expression(const Node& e) {
+        if (e.k == "num" || e.k == "bool") { immediate(e.num); return; }
+        if (e.k == "color") { raw((uint64_t)(uint32_t)e.num); return; }
+        if (e.k == "str") { op(LVM_PUSH_STRING); u32((uint32_t)e.slot); return; }
+        if (e.k == "var") {
+            load(e.slot, e.local);
+            if (e.field >= 0) { immediate((double)e.field); builtin(rtIndex("rt_field"), 2); }
+            return;
+        }
+        if (e.k == "neg") { expression(*e.kids[0]); op(LVM_NEG); return; }
+        if (e.k == "not") { expression(*e.kids[0]); op(LVM_NOT); return; }
+        if (e.k == "bin") {
+            const std::string& o = e.s;
+            const Node& left = *e.kids[0];
+            const Node& right = *e.kids[1];
+            if (o == "and") {
+                expression(left);
+                size_t falseJump = jump(LVM_JUMP_IF_FALSE);
+                expression(right);
+                size_t endJump = jump(LVM_JUMP);
+                patch(falseJump, code.size());
+                immediate(0);
+                patch(endJump, code.size());
+                return;
+            }
+            if (o == "or") {
+                expression(left);
+                size_t rightJump = jump(LVM_JUMP_IF_FALSE);
+                immediate(1);
+                size_t endJump = jump(LVM_JUMP);
+                patch(rightJump, code.size());
+                expression(right);
+                patch(endJump, code.size());
+                return;
+            }
+            if (e.type == 's' && o == "+") {
+                expression(left); toText(left.type);
+                expression(right); toText(right.type);
+                builtin(rtIndex("rt_concat"), 2);
+                return;
+            }
+            expression(left);
+            expression(right);
+            if (o == "==" || o == "!=") {
+                if (left.type == 's') {
+                    builtin(rtIndex("rt_text_eq"), 2);
+                    if (o == "!=") op(LVM_NOT);
+                } else compare(o, left.type);
+                return;
+            }
+            if (e.type == 'b') { compare(o, left.type); return; }
+            numeric(o);
+            return;
+        }
+        if (e.k == "call") {
+            Func& f = resolveAlias(funcs, funcs.at(e.s));
+            for (size_t i = 0; i < f.params.size(); ++i) {
+                if (i < e.kids.size()) expression(*e.kids[i]);
+                else expression(*f.params[i]->kids[0]);
+            }
+            op(LVM_CALL_USER);
+            size_t at = code.size(); u32(0);
+            u32((uint32_t)f.params.size());
+            u32((uint32_t)f.nlocals);
+            calls.push_back({at, &f});
+            return;
+        }
+        if (e.bi == -2) {
+            expression(*e.kids[0]); toText(e.kids[0]->type);
+            builtin(rtIndex("rt_print"), 1);
+            return;
+        }
+        if (e.bi <= -100) {
+            int pidx = -100 - e.bi, flat = 0;
+            for (int p = 0; p < pidx; ++p) flat += (int)ck.plugins[p].funcs.size();
+            flat += e.slot;
+            for (const auto& a : e.kids) expression(*a);
+            builtin((int)(sizeof BI / sizeof *BI) + flat, (int)e.kids.size());
+            return;
+        }
+        if (e.k != "lib") throw std::runtime_error("interpreter does not support expression node: " + e.k);
+        for (const auto& a : e.kids) expression(*a);
+        builtin(e.bi, (int)e.kids.size());
+    }
+    void statement(const Node& s) {
+        if (s.k == "block") { for (const auto& child : s.kids) statement(*child); return; }
+        line(s);
+        if (s.k == "expr") { expression(*s.kids[0]); op(LVM_POP); return; }
+        if (s.k == "assign") {
+            const Node& v = *s.kids[0];
+            const Node& rhs = *s.kids[1];
+            if (v.field >= 0) {
+                if (s.s == "=") {
+                    load(v.slot, v.local); immediate((double)v.field); expression(rhs);
+                    builtin(rtIndex("rt_set_field"), 3);
+                } else {
+                    // Match the native backend exactly: preserve the original color for the
+                    // write, evaluate RHS, then read the (possibly side-effect-updated) channel.
+                    load(v.slot, v.local); immediate((double)v.field);
+                    expression(rhs);
+                    load(v.slot, v.local); immediate((double)v.field);
+                    builtin(rtIndex("rt_field"), 2);
+                    op(LVM_SWAP);
+                    numeric(s.s.substr(0, 1));
+                    builtin(rtIndex("rt_set_field"), 3);
+                }
+                store(v.slot, v.local);
+                return;
+            }
+            if (s.s == "=") { expression(rhs); store(v.slot, v.local); return; }
+            expression(rhs);
+            if (v.type == 's') toText(rhs.type);
+            load(v.slot, v.local);
+            op(LVM_SWAP);
+            if (v.type == 's') builtin(rtIndex("rt_concat"), 2);
+            else numeric(s.s.substr(0, 1));
+            store(v.slot, v.local);
+            return;
+        }
+        if (s.k == "if") {
+            expression(*s.kids[0]);
+            size_t no = jump(LVM_JUMP_IF_FALSE);
+            statement(*s.kids[1]);
+            if (s.kids.size() > 2) {
+                size_t end = jump(LVM_JUMP);
+                patch(no, code.size());
+                statement(*s.kids[2]);
+                patch(end, code.size());
+            } else patch(no, code.size());
+            return;
+        }
+        if (s.k == "while" || s.k == "game") {
+            size_t top = code.size();
+            line(s);
+            if (s.k == "while") expression(*s.kids[0]);
+            else builtin(rtIndex("rt_game_running"), 0);
+            size_t out = jump(LVM_JUMP_IF_FALSE);
+            loops.push_back({});
+            statement(*s.kids[s.k == "while" ? 1 : 0]);
+            for (size_t at : loops.back().continues) patch(at, top);
+            size_t back = jump(LVM_JUMP); patch(back, top);
+            size_t end = code.size();
+            patch(out, end);
+            for (size_t at : loops.back().breaks) patch(at, end);
+            loops.pop_back();
+            return;
+        }
+        if (s.k == "times" || s.k == "each") {
+            const bool each = s.k == "each";
+            const int counter = s.slot, endSlot = s.slot + 1;
+            if (each) {
+                expression(*s.kids[1]); store(counter, s.local);
+                expression(*s.kids[2]); store(endSlot, s.local);
+            } else {
+                immediate(0); store(counter, s.local);
+                expression(*s.kids[0]); store(endSlot, s.local);
+            }
+            size_t top = code.size();
+            load(counter, s.local); load(endSlot, s.local); compare("<", 'n');
+            size_t out = jump(LVM_JUMP_IF_FALSE);
+            if (each) { load(counter, s.local); store(s.kids[0]->slot, s.kids[0]->local); }
+            loops.push_back({});
+            statement(*s.kids[each ? 3 : 1]);
+            size_t increment = code.size();
+            for (size_t at : loops.back().continues) patch(at, increment);
+            load(counter, s.local); immediate(1); op(LVM_ADD); store(counter, s.local);
+            size_t back = jump(LVM_JUMP); patch(back, top);
+            size_t end = code.size();
+            patch(out, end);
+            for (size_t at : loops.back().breaks) patch(at, end);
+            loops.pop_back();
+            return;
+        }
+        if (s.k == "break") { loops.back().breaks.push_back(jump(LVM_JUMP)); return; }
+        if (s.k == "continue") { loops.back().continues.push_back(jump(LVM_JUMP)); return; }
+        if (s.k == "return") {
+            if (s.kids.empty()) immediate(0);
+            else expression(*s.kids[0]);
+            op(LVM_RETURN);
+            return;
+        }
+        throw std::runtime_error("interpreter does not support statement node: " + s.k);
+    }
+    void generate(const Node& main, const std::set<std::string>& live) {
+        statement(main);
+        op(LVM_HALT);
+        for (auto& [name, f] : funcs) {
+            if (!live.count(name)) continue;
+            const size_t start = code.size();
+            if (start > UINT32_MAX) throw std::runtime_error("interpreter bytecode is too large");
+            functionOffsets[&f] = start;
+            statement(*f.body);
+            immediate(0);
+            op(LVM_RETURN);
+        }
+        for (const auto& call : calls) {
+            auto it = functionOffsets.find(call.second);
+            if (it == functionOffsets.end()) throw std::runtime_error("internal interpreter error: missing function body for fn." + call.second->name);
+            patch(call.first, it->second);
+        }
+    }
+};
+
 // ---------- x86-64 code generator ----------
 // Every value is 8 bytes and is produced in rax. r15 = library table, r14 = globals.
 struct Gen {
@@ -1015,7 +1268,8 @@ struct Gen {
 };
 }  // namespace
 
-Program compileFile(const std::string& path, bool windows, bool debug, const std::map<std::string, std::string>* overlay) {
+Program compileFile(const std::string& path, bool windows, bool debug, const std::map<std::string, std::string>* overlay,
+                    bool generateNative, bool generateBytecode) {
     FILES.clear();
     OVERLAY = overlay;
     std::map<std::string, Func> funcs; std::set<std::string> used; std::vector<Plugin> pendingPlugins;
@@ -1038,39 +1292,58 @@ Program compileFile(const std::string& path, bool windows, bool debug, const std
     for (auto& [n, f] : funcs) if (f.ret != 'v' && !returns(*f.body)) err(f.file, f.line, "fn." + n + " does not return a value on every path");
 
     std::set<std::string> live;
-    reach(funcs, main, live);
-    // Names and types of every variable, so the debugger can show them.
-    std::string info;
-    int infoSlot = -1;
-    if (debug) {
-        auto describe = [&](const std::string& name, const std::map<std::string, Var>& vars) {
-            info += name;
-            for (auto& [n, v] : vars) info += "\t" + n + ":" + std::string(1, v.type) + ":" + std::to_string(v.slot);
-            info += "\n";
-        };
-        describe("main", ck.globals);
-        for (auto& [n, f] : funcs) if (live.count(n)) describe("fn." + n, ck.localsOf[n]);
-        infoSlot = (int)ck.strings.size(); ck.strings.push_back(info);
+    if (generateNative || generateBytecode) reach(funcs, main, live);
+
+    std::string nativeCode;
+    std::string bytecode;
+
+    if (generateNative) {
+        // Names and types of every variable, so the debugger can show them.
+        std::string info;
+        int infoSlot = -1;
+        if (debug) {
+            auto describe = [&](const std::string& name, const std::map<std::string, Var>& vars) {
+                info += name;
+                for (auto& [n, v] : vars) info += "\t" + n + ":" + std::string(1, v.type) + ":" + std::to_string(v.slot);
+                info += "\n";
+            };
+            describe("main", ck.globals);
+            for (auto& [n, f] : funcs) if (live.count(n)) describe("fn." + n, ck.localsOf[n]);
+            infoSlot = (int)ck.strings.size(); ck.strings.push_back(info);
+        }
+
+        Gen g(windows, funcs, ck);
+        g.debug = debug;
+        // entry(table, globals): save callee-saved registers, set up r15/r14, run top level
+        g.b({0x41, 0x57, 0x41, 0x56, 0x57, 0x53});
+        if (windows) g.b({0x49, 0x89, 0xCF, 0x49, 0x89, 0xD6}); else g.b({0x49, 0x89, 0xFF, 0x49, 0x89, 0xF6});
+        g.b({0x55, 0x48, 0x89, 0xE5});
+        if (debug) {
+            int slots = g.reserve(1);
+            g.b({0x49, 0x8B, 0x86}); g.strRefs.push_back({g.c.size(), infoSlot}); g.d32(0);
+            g.arg(0); g.finishLib(rtIndex("rt_dbg_start"), slots);
+        }
+        g.stmt(main);
+        g.b({0x48, 0x89, 0xEC, 0x5D, 0x5B, 0x5F, 0x41, 0x5E, 0x41, 0x5F, 0xC3});
+        for (auto& [n, f] : funcs) if (live.count(n)) { g.funcId++; g.function(f); }
+        for (auto& [at, f] : g.fixups) g.patch(at, f->offset);
+        for (auto& [at, idx] : g.strRefs) { int32_t off = 8 * (ck.nglobals + idx); memcpy(&g.c[at], &off, 4); }
+        nativeCode = std::move(g.c);
     }
 
-    Gen g(windows, funcs, ck);
-    g.debug = debug;
-    // entry(table, globals): save callee-saved registers, set up r15/r14, run top level
-    g.b({0x41, 0x57, 0x41, 0x56, 0x57, 0x53});                        // push r15, r14, rdi, rbx
-    if (windows) g.b({0x49, 0x89, 0xCF, 0x49, 0x89, 0xD6}); else g.b({0x49, 0x89, 0xFF, 0x49, 0x89, 0xF6});
-    g.b({0x55, 0x48, 0x89, 0xE5});                                    // rsp is now 16-byte aligned
-    if (debug) {
-        int s = g.reserve(1);
-        g.b({0x49, 0x8B, 0x86}); g.strRefs.push_back({g.c.size(), infoSlot}); g.d32(0);
-        g.arg(0); g.finishLib(rtIndex("rt_dbg_start"), s);
+    if (generateBytecode) {
+        VMGen vm(funcs, ck);
+        vm.generate(main, live);
+        bytecode = std::move(vm.code);
     }
-    g.stmt(main);
-    g.b({0x48, 0x89, 0xEC, 0x5D, 0x5B, 0x5F, 0x41, 0x5E, 0x41, 0x5F, 0xC3});
-    for (auto& [n, f] : funcs) if (live.count(n)) { g.funcId++; g.function(f); }
-    for (auto& [at, f] : g.fixups) g.patch(at, f->offset);
-    for (auto& [at, idx] : g.strRefs) { int32_t off = 8 * (ck.nglobals + idx); memcpy(&g.c[at], &off, 4); }
 
     Program out;
-    out.code = std::move(g.c); out.globals = ck.nglobals; out.strings = ck.strings; out.files = FILES; out.plugins = plugins; out.usesWindow = ck.usesWindow;
+    out.code = std::move(nativeCode);
+    out.bytecode = std::move(bytecode);
+    out.globals = ck.nglobals;
+    out.strings = ck.strings;
+    out.files = FILES;
+    out.plugins = plugins;
+    out.usesWindow = ck.usesWindow;
     return out;
 }

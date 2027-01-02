@@ -263,7 +263,7 @@ string check(const string& path, const string& text) {
     fs::path p = fs::absolute(U(path));
     std::error_code ec;
     std::map<string, string> overlay{{fs::weakly_canonical(p, ec).string(), text}};
-    try { compileFile(p.string(), true, false, &overlay); }
+    try { compileFile(p.string(), true, false, &overlay, false, false); }
     catch (const std::exception& e) { return "{\"error\":" + quote(e.what()) + "}"; }
     return "{\"error\":null}";
 }

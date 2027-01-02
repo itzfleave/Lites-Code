@@ -430,6 +430,7 @@ require(['vs/editor/editor.main'], async () => {
   const K = monaco.KeyCode, M = monaco.KeyMod;
   const actions = [['save', 'Save file', M.CtrlCmd | K.KeyS], ['saveAll', 'Save all'], ['run', 'Run', M.CtrlCmd | K.F5], ['debug', 'Debug / Continue', K.F5], ['stop', 'Stop', M.Shift | K.F5], ['fullscreen', 'Toggle fullscreen'],
     ['stepDebug', 'Step over / start paused', K.F10], ['into', 'Step into', K.F8], ['out', 'Step out', M.Shift | K.F8], ['build', 'Build app', M.CtrlCmd | M.Shift | K.KeyB],
+    ['format', 'Format document', M.Shift | M.Alt | K.KeyF], ['palette', 'Show all commands', M.CtrlCmd | M.Shift | K.KeyP],
     ['fixAll', 'Fix all errors that can be fixed'], ['newFile', 'New file', M.CtrlCmd | M.Alt | K.KeyN], ['newProject', 'New project'], ['openFolder', 'Open folder', M.CtrlCmd | K.KeyO], ['settings', 'Settings']];
   for (const [id, label, key] of actions) editor.addAction({ id: 'lites.' + id, label: 'Lites: ' + label, keybindings: key ? [key] : [], run: () => commands[id]() });
   editor.addAction({ id: 'lites.breakpoint', label: 'Lites: Toggle breakpoint', keybindings: [K.F9], run: () => toggleBreak(editor.getPosition().lineNumber) });
@@ -468,10 +469,20 @@ require(['vs/editor/editor.main'], async () => {
     try { $('#libLog').textContent = (await api('library', { name: $('#libName').value.trim(), op: 'install' })).output; await loadLibs(); drawLibs(); tabs.has(current) && check(tabs.get(current)); }
     catch (e) { $('#libLog').textContent = e.message; }
   };
-  window.addEventListener('keydown', e => {          // shortcuts when the editor does not have focus
+  window.addEventListener('keydown', e => {          // app shortcuts also work outside the editor
     if (editor.hasTextFocus()) return;
-    const key = e.key === 'F5' ? (e.ctrlKey ? 'run' : e.shiftKey ? 'stop' : 'debug') : e.ctrlKey && e.key.toLowerCase() === 's' ? 'save' : e.key === 'F10' ? 'stepDebug' : e.key === 'F8' ? (e.shiftKey ? 'out' : 'into') : null;
-    if (key) { e.preventDefault(); commands[key](); }
+    const keyName = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    let command = null;
+    if (mod && e.shiftKey && keyName === 'p') command = 'palette';
+    else if (mod && e.shiftKey && keyName === 'b') command = 'build';
+    else if (e.shiftKey && e.altKey && keyName === 'f') command = 'format';
+    else if (mod && e.altKey && keyName === 'n') command = 'newFile';
+    else if (mod && !e.shiftKey && !e.altKey && keyName === 'o') command = 'openFolder';
+    else if (mod && !e.shiftKey && !e.altKey && keyName === 's') command = 'save';
+    else if (e.key === 'F5') command = mod ? 'run' : e.shiftKey ? 'stop' : 'debug';
+    else if (e.key === 'F10' && !mod) command = 'stepDebug';
+    else if (e.key === 'F8' && !mod) command = e.shiftKey ? 'out' : 'into';
+    if (command) { e.preventDefault(); e.stopPropagation(); commands[command](); }
   });
   window.addEventListener('keydown', e => {          // F11 everywhere, also inside the editor
     if (e.key !== 'F11') return;

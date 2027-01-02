@@ -1,6 +1,6 @@
 ![Lites logo](assets/lites.png)
 
-# Lites 0.2
+# Lites 0.2.0
 
 **Simple to read. Powerful to build. Fast to run.**
 
@@ -99,7 +99,7 @@ You do not need to type semicolons or braces in the new syntax.
 - Image creation, loading, saving, pixel and channel access, transforms and CPU filters.
 - Project commands, library installation and Lites Studio.
 
-**Not implemented yet:** 3D rendering, video processing, GPU compute, parallel loops, a full desktop-widget toolkit, networking, an optimizing compiler and a built-in debugger/profiler. These are planned areas, not features that this version claims to provide.
+**Not implemented yet:** 3D rendering, video processing, GPU compute, parallel loops, a full desktop-widget toolkit, networking, an optimizing compiler and a profiler. Lites Studio includes a source-level debugger; there is no separate command-line debugger. These remaining areas are planned, not features that this version claims to provide.
 
 See `docs/LANGUAGE.md` for the language guide and `docs/LIBRARIES.md` for libraries.
 

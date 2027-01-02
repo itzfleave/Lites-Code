@@ -29,7 +29,7 @@ static const bool HOST_WINDOWS = true;
 static const bool HOST_WINDOWS = false;
 #endif
 
-struct Options { string source, output; bool windows = HOST_WINDOWS; int gui = -1; bool debug = false; };
+struct Options { string source, output; bool windows = HOST_WINDOWS; int gui = -1; bool debug = false; bool interpret = false; };
 
 static void writeFile(const fs::path& p, const string& data) {
     FILE* f = fopen(p.string().c_str(), "wb");
@@ -66,7 +66,7 @@ static fs::path build(Options o) {
     uint64_t start = bin.size();
     auto u32 = [&](uint32_t v) { bin.append((const char*)&v, 4); };
     auto str = [&](const string& s) { u32((uint32_t)s.size()); bin += s; };
-    str(p.code); u32(p.globals); u32((uint32_t)p.strings.size()); for (auto& s : p.strings) str(s);
+    str(o.interpret ? string() : p.code); u32(p.globals); u32((uint32_t)p.strings.size()); for (auto& s : p.strings) str(s);
     u32((uint32_t)p.files.size()); for (auto& s : p.files) str(s);
     u32((uint32_t)p.plugins.size());
     for (auto& pl : p.plugins) {
@@ -79,6 +79,7 @@ static fs::path build(Options o) {
         for (auto& fn : pl.funcs) str(fn.symbol);
     }
     u32(gui);
+    str(o.interpret ? p.bytecode : string());
     bin.append((const char*)&start, 8); bin += "LITESAPP";
     writeFile(out, bin);
     if (!o.windows) fs::permissions(out, fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec, fs::perm_options::add);
@@ -123,12 +124,8 @@ static int runInMemory(Options o) {
     if (o.source.empty()) o.source = defaultSource();
     fs::path src = fs::absolute(o.source);
     if (src.extension() != ".li") throw std::runtime_error("error: Lites source files end in .li");
-    Program p = compileFile(src.string(), o.windows);
-    // We execute the compiled machine code in this process by launching a temp hidden stub?
-    // Simpler/safer: build to a temp exe and run it (same as before) OR use in-proc execution.
-    // For portability and to keep runtime behavior identical, use a temp compiled exe.
     TempDir tmp;                                            // removed again afterwards
-    Options bo = o; bo.output = (tmp.path / (o.windows ? "app.exe" : "app")).string(); bo.gui = (o.gui < 0 ? 0 : o.gui);
+    Options bo = o; bo.interpret = true; bo.output = (tmp.path / (o.windows ? "app.exe" : "app")).string(); bo.gui = (o.gui < 0 ? 0 : o.gui);
     return runProgram(build(bo), src.parent_path());
 }
 
@@ -162,18 +159,21 @@ static int runTests() {
     std::vector<fs::path> list;
     for (auto& e : fs::directory_iterator("tests")) if (e.path().extension() == ".li") list.push_back(e.path());
     std::sort(list.begin(), list.end());
-    int failed = 0;
+    int failed = 0, total = 0;
     for (auto& t : list) {
-        int code = 1;
-        try {
-            Options o; o.source = t.string(); o.gui = 0;
-            o.output = (fs::path("build/tests") / (t.stem().string() + (HOST_WINDOWS ? ".exe" : ""))).string();
-            code = runProgram(build(o), fs::current_path());
-        } catch (const std::exception& e) { fprintf(stderr, "%s\n", e.what()); }
-        printf("%s  %s\n", code ? "FAIL" : "PASS", t.string().c_str()); fflush(stdout);
-        failed += code != 0;
+        for (int mode = 0; mode < 2; ++mode) {
+            int code = 1; ++total;
+            try {
+                Options o; o.source = t.string(); o.gui = 0; o.interpret = mode == 1;
+                fs::path folder = fs::path("build/tests") / (o.interpret ? "interpreter" : "native");
+                o.output = (folder / (t.stem().string() + (HOST_WINDOWS ? ".exe" : ""))).string();
+                code = runProgram(build(o), fs::current_path());
+            } catch (const std::exception& e) { fprintf(stderr, "%s\n", e.what()); }
+            printf("%s  %-12s %s\n", code ? "FAIL" : "PASS", mode ? "interpreter" : "native", t.string().c_str()); fflush(stdout);
+            failed += code != 0;
+        }
     }
-    printf("%d passed, %d failed\n", (int)list.size() - failed, failed);
+    printf("%d passed, %d failed\n", total - failed, failed);
     return failed ? 1 : 0;
 }
 
@@ -186,7 +186,7 @@ static int studio(const string& open) {
     host.self = fs::read_symlink("/proc/self/exe").string();
 #endif
     host.build = [](const string& source, const string& out, bool debug) {
-        Options o; o.source = fs::u8path(source).string(); o.output = fs::u8path(out).string(); o.debug = debug; o.gui = debug || out.find("-run") != string::npos ? 0 : -1;
+        Options o; o.source = fs::u8path(source).string(); o.output = fs::u8path(out).string(); o.debug = debug; o.gui = debug || out.find("-run") != string::npos ? 0 : -1; o.interpret = !debug && out.find("-run") != string::npos;
         return build(o).u8string();
     };
     host.newProject = [](const string& name) { newProject(fs::u8path(name).string()); };
@@ -195,9 +195,9 @@ static int studio(const string& open) {
 #include "install.h"
 
 static void help() {
-    puts("Lites (compiler + interpreter)\n\n"
+    puts("Lites (native compiler + bytecode interpreter)\n\n"
          "  lites new NAME            create a project\n"
-         "  lites run   [file.li]     interpret: compile in memory and run immediately\n"
+         "  lites run   [file.li]     interpret checked Lites bytecode immediately\n"
          "  lites interpret [file.li] same as run\n"
          "  lites build [file.li]     compile to a standalone program in build/\n"
          "       -o PATH              choose the output file\n"

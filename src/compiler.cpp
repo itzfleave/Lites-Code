@@ -758,7 +758,7 @@ struct VMGen {
     Checker& ck;
     std::vector<std::pair<size_t, Func*>> calls;
     std::map<Func*, size_t> functionOffsets;
-    struct Loop { std::vector<size_t> breaks, continues; size_t continueTarget = SIZE_MAX; };
+    struct Loop { std::vector<size_t> breaks, continues; };
     std::vector<Loop> loops;
 
     VMGen(std::map<std::string, Func>& f, Checker& c) : funcs(f), ck(c) {}
@@ -937,7 +937,6 @@ struct VMGen {
             else builtin(rtIndex("rt_game_running"), 0);
             size_t out = jump(LVM_JUMP_IF_FALSE);
             loops.push_back({});
-            loops.back().continueTarget = top;
             statement(*s.kids[s.k == "while" ? 1 : 0]);
             for (size_t at : loops.back().continues) patch(at, top);
             size_t back = jump(LVM_JUMP); patch(back, top);

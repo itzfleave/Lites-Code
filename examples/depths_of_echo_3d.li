@@ -1,0 +1,769 @@
+// DEPTHS OF ECHO
+// First-person ray-cast 3D maze game for Lites.
+// Controls: W/S move, A/D strafe, LEFT/RIGHT turn, SHIFT dash,
+// SPACE emits a pulse, P pauses, ESC pauses, ENTER starts/restarts.
+//
+// This is a software 3D projection built with Lites math and 2D drawing.
+// It does not require a 3D engine, external textures, or asset downloads.
+
+game.create("DEPTHS OF ECHO")
+var.screen = canvas.create(1920, 1080)
+
+// ---------- palette ----------
+var.black = color.rgb(4, 8, 14)
+var.sky = color.rgb(8, 16, 29)
+var.floor_color = color.rgb(17, 22, 28)
+var.white = color.rgb(235, 246, 250)
+var.muted = color.rgb(130, 155, 174)
+var.cyan = color.rgb(65, 232, 255)
+var.blue = color.rgb(50, 130, 210)
+var.violet = color.rgb(175, 105, 255)
+var.gold = color.rgb(255, 205, 105)
+var.red = color.rgb(255, 75, 100)
+var.green = color.rgb(88, 245, 170)
+
+// ---------- world and renderer ----------
+var.map_w = 24
+var.map_h = 24
+var.map_data = list.create()
+list.reserve(var.map_data, 576)
+
+var.screen_w = 1920
+var.screen_h = 1080
+var.ray_count = 320
+var.strip_w = 6
+var.horizon = 540
+var.wall_depth = list.create()
+list.reserve(var.wall_depth, 320)
+
+// ---------- objects ----------
+var.pickup_x = list.create()
+var.pickup_y = list.create()
+var.pickup_live = list.create()
+
+var.player_x = 2.5
+var.player_y = 2.5
+var.angle = 0.15
+var.dir_x = 1
+var.dir_y = 0
+var.plane_x = 0
+var.plane_y = 0.66
+var.move_speed = 3.3
+var.turn_speed = 2.15
+var.health = 3
+var.max_health = 3
+var.keys_found = 0
+var.keys_needed = 5
+var.score = 0
+var.best_score = 0
+var.elapsed = 0
+var.level = 1
+var.mode = 0
+var.difficulty = 1
+var.dash_timer = 0
+var.dash_cooldown = 0
+var.pulse_timer = 0
+var.pulse_cooldown = 0
+var.damage_cooldown = 0
+var.enemy_x = 16.5
+var.enemy_y = 10.5
+var.enemy_stun = 0
+var.enemy_speed = 1.05
+var.exit_x = 21.5
+var.exit_y = 21.5
+var.message = "FIND FIVE ECHO SHARDS. REACH THE GATE."
+var.message_timer = 0
+var.dt = 0.016
+var.clock = 0
+var.i = 0
+var.j = 0
+
+// ---------- profile ----------
+var.save_file = "depths_of_echo.sav"
+var.profile = map.create()
+map.set.number(var.profile, "best_score", 0)
+map.set.number(var.profile, "runs", 0)
+var.profile_settings = map.create()
+map.set.text(var.profile_settings, "difficulty", "STANDARD")
+var.profile_flags = map.create()
+map.set.bool(var.profile_flags, "tutorial_seen", false)
+
+// ---------- world helpers ----------
+fn.map_index (var.number.tx, var.number.ty)
+    return var.ty * var.map_w + var.tx
+end
+
+fn.tile_at (var.number.tx, var.number.ty)
+    when var.tx < 0 or var.ty < 0 or var.tx >= var.map_w or var.ty >= var.map_h
+        return 1
+    end
+    return list.get.number(var.map_data, map_index(var.tx, var.ty))
+end
+
+fn.set_floor (var.number.tx, var.number.ty)
+    when var.tx >= 0 and var.ty >= 0 and var.tx < var.map_w and var.ty < var.map_h
+        list.set.number(var.map_data, map_index(var.tx, var.ty), 0)
+    end
+end
+
+fn.is_wall (var.number.px, var.number.py)
+    var.tx = math.floor(var.px)
+    var.ty = math.floor(var.py)
+    when tile_at(var.tx, var.ty) > 0
+        return true
+    end
+    when tile_at(math.floor(var.px - 0.16), var.ty) > 0
+        return true
+    end
+    when tile_at(math.floor(var.px + 0.16), var.ty) > 0
+        return true
+    end
+    when tile_at(var.tx, math.floor(var.py - 0.16)) > 0
+        return true
+    end
+    when tile_at(var.tx, math.floor(var.py + 0.16)) > 0
+        return true
+    end
+    return false
+end
+
+fn.carve_row (var.number.from_x, var.number.to_x, var.number.row_y)
+    var.x = var.from_x
+    while var.x <= var.to_x
+        set_floor(var.x, var.row_y)
+        var.x += 1
+    end
+end
+
+fn.carve_column (var.number.column_x, var.number.from_y, var.number.to_y)
+    var.y = var.from_y
+    while var.y <= var.to_y
+        set_floor(var.column_x, var.y)
+        var.y += 1
+    end
+end
+
+fn.build_world ()
+    list.clear(var.map_data)
+    math.seed(20270102 + var.level * 97)
+    var.y = 0
+    while var.y < var.map_h
+        var.x = 0
+        while var.x < var.map_w
+            var.tile = 0
+            when var.x == 0 or var.y == 0 or var.x == var.map_w - 1 or var.y == var.map_h - 1
+                var.tile = 1
+            else
+                when math.random(0, 100) < 27
+                    var.tile = 1
+                end
+            end
+            when var.tile == 1 and math.random(0, 100) < 17
+                var.tile = 2
+            end
+            list.push.number(var.map_data, var.tile)
+            var.x += 1
+        end
+        var.y += 1
+    end
+
+    // Guaranteed route network so every objective is reachable.
+    carve_row(1, 22, 2)
+    carve_column(21, 2, 22)
+    carve_row(2, 21, 10)
+    carve_column(10, 2, 21)
+    carve_row(2, 10, 18)
+    carve_column(4, 10, 18)
+    carve_column(18, 10, 21)
+    carve_row(18, 22, 21)
+    carve_row(4, 10, 15)
+    carve_column(7, 10, 15)
+    carve_row(7, 18, 15)
+    carve_column(14, 15, 20)
+    carve_row(14, 21, 20)
+
+    // Clear a safe starting room and the exit chamber.
+    for var.cy in range (1, 5)
+        for var.cx in range (1, 6)
+            set_floor(var.cx, var.cy)
+        end
+    end
+    for var.cy in range (19, 23)
+        for var.cx in range (19, 23)
+            set_floor(var.cx, var.cy)
+        end
+    end
+end
+
+fn.setup_pickups ()
+    list.clear(var.pickup_x)
+    list.clear(var.pickup_y)
+    list.clear(var.pickup_live)
+
+    list.push.number(var.pickup_x, 6.5)
+    list.push.number(var.pickup_y, 2.5)
+    list.push.bool(var.pickup_live, true)
+
+    list.push.number(var.pickup_x, 10.5)
+    list.push.number(var.pickup_y, 7.5)
+    list.push.bool(var.pickup_live, true)
+
+    list.push.number(var.pickup_x, 4.5)
+    list.push.number(var.pickup_y, 18.5)
+    list.push.bool(var.pickup_live, true)
+
+    list.push.number(var.pickup_x, 18.5)
+    list.push.number(var.pickup_y, 14.5)
+    list.push.bool(var.pickup_live, true)
+
+    list.push.number(var.pickup_x, 21.5)
+    list.push.number(var.pickup_y, 20.5)
+    list.push.bool(var.pickup_live, true)
+
+    list.push.number(var.pickup_x, 15.5)
+    list.push.number(var.pickup_y, 2.5)
+    list.push.bool(var.pickup_live, true)
+end
+
+fn.load_profile ()
+    when file.exists(var.save_file)
+        var.saved = file.read(var.save_file)
+        when text.length(var.saved) > 0
+            var.best_score = text.number(var.saved)
+            map.set.number(var.profile, "best_score", var.best_score)
+        end
+    end
+    var.best_score = map.get.number(var.profile, "best_score")
+end
+
+fn.save_profile ()
+    when var.score > var.best_score
+        var.best_score = var.score
+    end
+    map.set.number(var.profile, "best_score", var.best_score)
+    map.set.number(var.profile, "runs", map.get.number(var.profile, "runs") + 1)
+    file.write(var.save_file, text.from(var.best_score))
+end
+
+// ---------- game setup ----------
+fn.start_game ()
+    build_world()
+    setup_pickups()
+    var.player_x = 2.5
+    var.player_y = 2.5
+    var.angle = 0.15
+    var.health = 3
+    var.keys_found = 0
+    var.score = 0
+    var.elapsed = 0
+    var.level = 1
+    var.enemy_x = 16.5
+    var.enemy_y = 10.5
+    var.enemy_stun = 0
+    var.enemy_speed = 0.9 + var.difficulty * 0.22
+    var.dash_timer = 0
+    var.dash_cooldown = 0
+    var.pulse_timer = 0
+    var.pulse_cooldown = 0
+    var.damage_cooldown = 1.0
+    var.message = "FIND FIVE ECHO SHARDS. REACH THE GATE."
+    var.message_timer = 4
+    var.mode = 1
+    sound.tone(660, 0.15)
+end
+
+// ---------- movement ----------
+fn.update_player ()
+    var.turn = 0
+    when input.key("left")
+        var.turn -= 1
+    end
+    when input.key("right")
+        var.turn += 1
+    end
+    var.angle += var.turn * var.turn_speed * var.dt
+    when var.angle > 6.28318
+        var.angle -= 6.28318
+    end
+    when var.angle < 0
+        var.angle += 6.28318
+    end
+
+    var.forward = 0
+    var.strafe = 0
+    when input.key("w") or input.key("up")
+        var.forward += 1
+    end
+    when input.key("s") or input.key("down")
+        var.forward -= 1
+    end
+    when input.key("a")
+        var.strafe -= 1
+    end
+    when input.key("d")
+        var.strafe += 1
+    end
+
+    when input.pressed("shift") and var.dash_cooldown <= 0
+        var.dash_timer = 0.18
+        var.dash_cooldown = 1.15
+        sound.tone(980, 0.06)
+    end
+
+    var.speed = var.move_speed
+    when var.dash_timer > 0
+        var.speed = 7.0
+    end
+
+    var.dir_x = math.cos(var.angle)
+    var.dir_y = math.sin(var.angle)
+    var.next_x = var.player_x + (var.dir_x * var.forward - var.dir_y * var.strafe) * var.speed * var.dt
+    var.next_y = var.player_y + (var.dir_y * var.forward + var.dir_x * var.strafe) * var.speed * var.dt
+
+    when not is_wall(var.next_x, var.player_y)
+        var.player_x = var.next_x
+    end
+    when not is_wall(var.player_x, var.next_y)
+        var.player_y = var.next_y
+    end
+end
+
+// ---------- abilities and objectives ----------
+fn.update_pulse ()
+    when input.pressed("space") and var.pulse_cooldown <= 0
+        var.pulse_timer = 0.32
+        var.pulse_cooldown = 2.0
+        var.dx = var.enemy_x - var.player_x
+        var.dy = var.enemy_y - var.player_y
+        var.distance = math.sqrt(var.dx * var.dx + var.dy * var.dy)
+        when var.distance < 3.4
+            var.enemy_stun = 2.6
+            var.score += 50
+            sound.tone(1240, 0.11)
+            var.message = "THE ECHO STALKER IS DISRUPTED."
+            var.message_timer = 1.8
+        else
+            sound.tone(480, 0.07)
+        end
+    end
+end
+
+fn.update_pickups ()
+    var.i = 0
+    while var.i < list.length(var.pickup_x)
+        when list.get.bool(var.pickup_live, var.i)
+            var.dx = list.get.number(var.pickup_x, var.i) - var.player_x
+            var.dy = list.get.number(var.pickup_y, var.i) - var.player_y
+            var.distance = math.sqrt(var.dx * var.dx + var.dy * var.dy)
+            when var.distance < 0.38
+                list.set.bool(var.pickup_live, var.i, false)
+                var.keys_found += 1
+                var.score += 250
+                sound.tone(1320, 0.09)
+                var.message = "ECHO SHARD " + text.from(var.keys_found) + " / 5"
+                var.message_timer = 2
+            end
+        end
+        var.i += 1
+    end
+end
+
+fn.update_enemy ()
+    var.enemy_stun = math.max(0, var.enemy_stun - var.dt)
+    var.damage_cooldown = math.max(0, var.damage_cooldown - var.dt)
+    when var.enemy_stun <= 0
+        var.dx = var.player_x - var.enemy_x
+        var.dy = var.player_y - var.enemy_y
+        var.distance = math.sqrt(var.dx * var.dx + var.dy * var.dy)
+        when var.distance < 9 and var.distance > 0.05
+            var.try_x = var.enemy_x + var.dx / var.distance * var.enemy_speed * var.dt
+            var.try_y = var.enemy_y + var.dy / var.distance * var.enemy_speed * var.dt
+            when not is_wall(var.try_x, var.enemy_y)
+                var.enemy_x = var.try_x
+            end
+            when not is_wall(var.enemy_x, var.try_y)
+                var.enemy_y = var.try_y
+            end
+        end
+        when var.distance < 0.48 and var.damage_cooldown <= 0
+            var.health -= 1
+            var.damage_cooldown = 1.3
+            sound.tone(120, 0.18)
+            var.message = "THE STALKER FOUND YOU."
+            var.message_timer = 1.5
+            when var.health <= 0
+                var.mode = 3
+                save_profile()
+            end
+        end
+    end
+end
+
+fn.update_game ()
+    var.elapsed += var.dt
+    var.score += var.dt * 3
+    var.dash_timer = math.max(0, var.dash_timer - var.dt)
+    var.dash_cooldown = math.max(0, var.dash_cooldown - var.dt)
+    var.pulse_timer = math.max(0, var.pulse_timer - var.dt)
+    var.pulse_cooldown = math.max(0, var.pulse_cooldown - var.dt)
+    var.message_timer = math.max(0, var.message_timer - var.dt)
+
+    update_player()
+    update_pulse()
+    update_pickups()
+    update_enemy()
+
+    var.dx = var.exit_x - var.player_x
+    var.dy = var.exit_y - var.player_y
+    when var.dx * var.dx + var.dy * var.dy < 0.55 * 0.55
+        when var.keys_found >= var.keys_needed
+            var.mode = 4
+            var.score += 1000
+            save_profile()
+            sound.tone(1560, 0.45)
+        else
+            var.message = "THE GATE IS SEALED. FIND FIVE SHARDS."
+            var.message_timer = 2
+        end
+    end
+end
+
+// ---------- ray-cast renderer ----------
+fn.draw_world ()
+    canvas.clear(var.screen, var.black)
+    draw.rect(var.screen, 0, 0, var.screen_w, var.horizon, var.sky)
+    draw.rect(var.screen, 0, var.horizon, var.screen_w, var.horizon, var.floor_color)
+
+    // Distant ceiling lights and floor perspective guides.
+    for var.band in range (0, 9)
+        var.top_y = 70 + var.band * 48
+        draw.line(var.screen, 0, var.top_y, var.screen_w, var.top_y, color.rgba(65, 115, 145, 15))
+        var.floor_y = var.horizon + 18 + var.band * var.band * 7
+        when var.floor_y < var.screen_h
+            draw.line(var.screen, 0, var.floor_y, var.screen_w, var.floor_y, color.rgba(75, 115, 130, 24))
+        end
+    end
+
+    list.clear(var.wall_depth)
+    var.column = 0
+    while var.column < var.ray_count
+        var.camera_x = 2 * var.column / var.ray_count - 1
+        var.ray_x = var.dir_x + var.plane_x * var.camera_x
+        var.ray_y = var.dir_y + var.plane_y * var.camera_x
+        var.map_x = math.floor(var.player_x)
+        var.map_y = math.floor(var.player_y)
+
+        var.delta_x = 1000000
+        var.delta_y = 1000000
+        when math.abs(var.ray_x) > 0.00001
+            var.delta_x = math.abs(1 / var.ray_x)
+        end
+        when math.abs(var.ray_y) > 0.00001
+            var.delta_y = math.abs(1 / var.ray_y)
+        end
+
+        var.step_x = -1
+        var.step_y = -1
+        var.side_x = (var.player_x - var.map_x) * var.delta_x
+        var.side_y = (var.player_y - var.map_y) * var.delta_y
+        when var.ray_x > 0
+            var.step_x = 1
+            var.side_x = (var.map_x + 1 - var.player_x) * var.delta_x
+        end
+        when var.ray_y > 0
+            var.step_y = 1
+            var.side_y = (var.map_y + 1 - var.player_y) * var.delta_y
+        end
+
+        var.hit = 0
+        var.side = 0
+        var.steps = 0
+        var.hit_tile = 1
+        while var.hit == 0 and var.steps < 36
+            when var.side_x < var.side_y
+                var.side_x += var.delta_x
+                var.map_x += var.step_x
+                var.side = 0
+            else
+                var.side_y += var.delta_y
+                var.map_y += var.step_y
+                var.side = 1
+            end
+            var.hit_tile = tile_at(var.map_x, var.map_y)
+            when var.hit_tile > 0
+                var.hit = 1
+            end
+            var.steps += 1
+        end
+
+        var.wall_distance = 24
+        when var.side == 0 and math.abs(var.ray_x) > 0.00001
+            var.wall_distance = (var.map_x - var.player_x + (1 - var.step_x) / 2) / var.ray_x
+        else when math.abs(var.ray_y) > 0.00001
+            var.wall_distance = (var.map_y - var.player_y + (1 - var.step_y) / 2) / var.ray_y
+        end
+        var.wall_distance = math.max(0.12, math.min(24, var.wall_distance))
+        list.push.number(var.wall_depth, var.wall_distance)
+
+        var.line_height = math.min(1080, 720 / var.wall_distance)
+        var.draw_start = math.max(0, math.floor(var.horizon - var.line_height / 2))
+        var.draw_end = math.min(1079, math.floor(var.horizon + var.line_height / 2))
+        var.brightness = math.max(42, math.floor(225 - var.wall_distance * 12))
+        when var.side == 1
+            var.brightness = var.brightness * 0.68
+        end
+        var.wall_color = color.rgb(var.brightness * 0.55, var.brightness * 0.78, var.brightness)
+        when var.hit_tile == 2
+            var.wall_color = color.rgb(var.brightness, var.brightness * 0.48, var.brightness * 0.82)
+        end
+        draw.rect(var.screen, var.column * var.strip_w, var.draw_start, var.strip_w, math.max(1, var.draw_end - var.draw_start), var.wall_color)
+
+        // Thin luminous seams make wall faces read as built architecture.
+        when var.line_height > 30
+            var.seam_y = var.draw_start + var.line_height * 0.28
+            draw.rect(var.screen, var.column * var.strip_w, var.seam_y, var.strip_w, 2, color.rgba(100, 210, 225, 55))
+            var.seam_y = var.draw_start + var.line_height * 0.72
+            draw.rect(var.screen, var.column * var.strip_w, var.seam_y, var.strip_w, 2, color.rgba(100, 210, 225, 35))
+        end
+        var.column += 1
+    end
+end
+
+// kind 1 = shard, 2 = stalker, 3 = exit gate
+fn.draw_billboard (var.number.object_x, var.number.object_y, var.number.kind)
+    var.sprite_dx = var.object_x - var.player_x
+    var.sprite_dy = var.object_y - var.player_y
+    var.inverse_det = -1 / 0.66
+    var.transform_x = var.inverse_det * (var.dir_y * var.sprite_dx - var.dir_x * var.sprite_dy)
+    var.transform_y = var.inverse_det * (-var.plane_y * var.sprite_dx + var.plane_x * var.sprite_dy)
+
+    when var.transform_y > 0.12
+        var.sprite_screen_x = math.floor(960 * (1 + var.transform_x / var.transform_y))
+        var.sprite_height = math.min(900, math.floor(530 / var.transform_y))
+        var.sprite_width = math.max(3, math.floor(var.sprite_height * 0.48))
+        var.start_x = math.max(0, var.sprite_screen_x - var.sprite_width / 2)
+        var.end_x = math.min(1919, var.sprite_screen_x + var.sprite_width / 2)
+        var.start_y = math.max(0, var.horizon - var.sprite_height / 2)
+        var.draw_height = math.min(1080, var.sprite_height)
+        var.sprite_color = var.cyan
+        when var.kind == 2
+            var.sprite_color = var.red
+        else when var.kind == 3
+            var.sprite_color = var.gold
+            when var.keys_found >= var.keys_needed
+                var.sprite_color = var.green
+            end
+        end
+
+        var.sx = var.start_x
+        while var.sx <= var.end_x
+            var.depth_index = math.min(var.ray_count - 1, math.floor(var.sx / var.strip_w))
+            when var.transform_y < list.get.number(var.wall_depth, var.depth_index)
+                var.edge_factor = math.abs(var.sx - var.sprite_screen_x) / math.max(1, var.sprite_width / 2)
+                var.shade = math.max(75, 255 - var.edge_factor * 100)
+                var.face_color = var.cyan
+                when var.kind == 2
+                    var.face_color = color.rgb(var.shade, var.shade * 0.22, var.shade * 0.38)
+                else when var.kind == 3
+                    var.face_color = color.rgb(var.shade, var.shade * 0.72, var.shade * 0.22)
+                    when var.keys_found >= var.keys_needed
+                        var.face_color = color.rgb(var.shade * 0.25, var.shade, var.shade * 0.68)
+                    end
+                else when var.kind == 1
+                    var.face_color = color.rgb(var.shade * 0.22, var.shade * 0.85, var.shade)
+                end
+                draw.rect(var.screen, var.sx, var.start_y, 3, var.draw_height, var.face_color)
+            end
+            var.sx += 3
+        end
+        when var.sprite_screen_x >= 0 and var.sprite_screen_x < 1920
+            var.center_depth_index = math.min(var.ray_count - 1, math.floor(var.sprite_screen_x / var.strip_w))
+            when var.transform_y < list.get.number(var.wall_depth, var.center_depth_index)
+                when var.kind == 2
+                    draw.circle(var.screen, var.sprite_screen_x, var.start_y + var.sprite_height * 0.28, math.max(4, var.sprite_width * 0.16), var.white)
+                else when var.kind == 1
+                    draw.circle(var.screen, var.sprite_screen_x, var.horizon, math.max(4, var.sprite_width * 0.12), var.white)
+                end
+            end
+        end
+    end
+end
+
+fn.draw_objects ()
+    var.i = 0
+    while var.i < list.length(var.pickup_x)
+        when list.get.bool(var.pickup_live, var.i)
+            draw_billboard(list.get.number(var.pickup_x, var.i), list.get.number(var.pickup_y, var.i), 1)
+        end
+        var.i += 1
+    end
+    draw_billboard(var.enemy_x, var.enemy_y, 2)
+    draw_billboard(var.exit_x, var.exit_y, 3)
+end
+
+fn.draw_minimap ()
+    draw.round_rect(var.screen, 1644, 92, 250, 250, 12, color.rgba(5, 12, 20, 220))
+    for var.my in range (0, var.map_h)
+        for var.mx in range (0, var.map_w)
+            var.tile_color = color.rgb(30, 54, 66)
+            when tile_at(var.mx, var.my) > 0
+                var.tile_color = color.rgb(8, 18, 30)
+                when tile_at(var.mx, var.my) == 2
+                    var.tile_color = color.rgb(85, 50, 110)
+                end
+            end
+            draw.rect(var.screen, 1654 + var.mx * 9, 102 + var.my * 9, 8, 8, var.tile_color)
+        end
+    end
+    draw.circle(var.screen, 1654 + var.player_x * 9, 102 + var.player_y * 9, 5, var.green)
+    draw.circle(var.screen, 1654 + var.enemy_x * 9, 102 + var.enemy_y * 9, 4, var.red)
+    draw.circle(var.screen, 1654 + var.exit_x * 9, 102 + var.exit_y * 9, 4, var.gold)
+end
+
+fn.draw_hud ()
+    draw.rect(var.screen, 0, 0, 1920, 70, color.rgba(4, 10, 18, 220))
+    draw.line(var.screen, 0, 70, 1920, 70, color.rgb(43, 93, 112))
+    draw.text(var.screen, "DEPTHS OF ECHO", 28, 16, var.white, 32)
+    draw.text(var.screen, "ECHO SHARDS  " + text.from(var.keys_found) + " / 5", 620, 23, var.cyan, 22)
+    draw.text(var.screen, "SCORE  " + text.from(math.floor(var.score)), 980, 23, var.gold, 22)
+    draw.text(var.screen, "HULL", 1380, 22, var.muted, 16)
+    for var.h in range (0, var.max_health)
+        when var.h < var.health
+            draw.round_rect(var.screen, 1450 + var.h * 34, 23, 26, 15, 5, var.green)
+        else
+            draw.round_rect(var.screen, 1450 + var.h * 34, 23, 26, 15, 5, color.rgb(53, 62, 72))
+        end
+    end
+    draw_minimap()
+
+    // Minimal crosshair.
+    draw.line(var.screen, 948, 540, 972, 540, color.rgba(230, 250, 255, 180))
+    draw.line(var.screen, 960, 528, 960, 552, color.rgba(230, 250, 255, 180))
+
+    draw.round_rect(var.screen, 24, 960, 720, 82, 10, color.rgba(4, 11, 19, 220))
+    draw.text(var.screen, "W / S MOVE     A / D STRAFE     LEFT / RIGHT TURN", 44, 979, var.white, 17)
+    draw.text(var.screen, "SHIFT DASH     SPACE PULSE     P / ESC PAUSE", 44, 1010, var.muted, 16)
+
+    when var.message_timer > 0
+        draw.round_rect(var.screen, 565, 875, 790, 54, 9, color.rgba(5, 17, 27, 225))
+        draw.text(var.screen, var.message, 595, 894, var.gold, 20)
+    end
+end
+
+fn.draw_title ()
+    canvas.clear(var.screen, var.black)
+    draw.rect(var.screen, 0, 0, 1920, 1080, color.rgb(5, 11, 20))
+    for var.ring in range (0, 9)
+        var.radius = 110 + var.ring * 52 + math.sin(var.clock + var.ring) * 9
+        draw.circle(var.screen, 960, 400, var.radius, color.rgba(35, 165, 195, 18))
+    end
+    draw.text(var.screen, "DEPTHS", 650, 270, var.white, 112)
+    draw.text(var.screen, "OF ECHO", 770, 405, var.cyan, 78)
+    draw.text(var.screen, "A FIRST-PERSON RAY-CAST MAZE", 760, 520, var.muted, 22)
+    draw.round_rect(var.screen, 690, 635, 540, 95, 14, color.rgb(12, 35, 47))
+    draw.text(var.screen, "PRESS ENTER TO DESCEND", 760, 665, var.green, 30)
+    draw.text(var.screen, "WASD MOVE  //  ARROWS TURN  //  SHIFT DASH  //  SPACE PULSE", 500, 795, var.white, 20)
+    draw.text(var.screen, "COLLECT FIVE SHARDS. AVOID THE ECHO STALKER. FIND THE GATE.", 510, 840, var.muted, 18)
+    draw.text(var.screen, "BEST SCORE  " + text.from(var.best_score), 820, 930, var.gold, 21)
+    draw.text(var.screen, "DIFFICULTY  " + map.get.text(var.profile_settings, "difficulty") + "  //  PRESS 1, 2 OR 3", 775, 975, var.muted, 17)
+    when input.pressed("1")
+        var.difficulty = 0
+        map.set.text(var.profile_settings, "difficulty", "CALM")
+    end
+    when input.pressed("2")
+        var.difficulty = 1
+        map.set.text(var.profile_settings, "difficulty", "STANDARD")
+    end
+    when input.pressed("3")
+        var.difficulty = 2
+        map.set.text(var.profile_settings, "difficulty", "NIGHTMARE")
+    end
+    when input.pressed("enter")
+        start_game()
+    end
+    when input.pressed("escape")
+        game.quit()
+    end
+end
+
+fn.draw_pause ()
+    draw.rect(var.screen, 0, 0, 1920, 1080, color.rgba(1, 5, 12, 190))
+    draw.round_rect(var.screen, 650, 300, 620, 420, 18, color.rgb(8, 20, 32))
+    draw.text(var.screen, "DESCENT PAUSED", 785, 370, var.white, 44)
+    draw.text(var.screen, "Press P or ENTER to return.", 785, 455, var.muted, 22)
+    draw.text(var.screen, "ESC returns to the title screen.", 785, 500, var.muted, 20)
+    when input.pressed("p") or input.pressed("enter")
+        var.mode = 1
+    end
+    when input.pressed("escape")
+        save_profile()
+        var.mode = 0
+    end
+end
+
+fn.draw_end ()
+    canvas.clear(var.screen, var.black)
+    when var.mode == 4
+        draw.text(var.screen, "YOU FOUND THE GATE", 570, 300, var.green, 60)
+        draw.text(var.screen, "The echoes fall silent. For now.", 690, 395, var.white, 24)
+    else
+        draw.text(var.screen, "LOST IN THE DEPTHS", 560, 300, var.red, 60)
+        draw.text(var.screen, "The Echo Stalker caught your trail.", 650, 395, var.white, 24)
+    end
+    draw.text(var.screen, "FINAL SCORE  " + text.from(math.floor(var.score)), 785, 520, var.gold, 30)
+    draw.text(var.screen, "BEST SCORE  " + text.from(var.best_score), 810, 575, var.muted, 22)
+    draw.text(var.screen, "PRESS ENTER TO TRY AGAIN", 740, 730, var.cyan, 24)
+    draw.text(var.screen, "PRESS ESC FOR TITLE", 800, 780, var.muted, 18)
+    when input.pressed("enter")
+        start_game()
+    end
+    when input.pressed("escape")
+        var.mode = 0
+    end
+end
+
+// ---------- boot and main loop ----------
+load_profile()
+build_world()
+
+game
+    input.update()
+    var.dt = math.min(game.delta(), 0.04)
+    var.clock += var.dt
+
+    when var.mode == 1
+        when input.pressed("p") or input.pressed("escape")
+            var.mode = 2
+        else
+            update_game()
+        end
+    end
+
+    when var.mode == 0
+        draw_title()
+    else when var.mode == 2
+        draw_world()
+        var.dir_x = math.cos(var.angle)
+        var.dir_y = math.sin(var.angle)
+        var.plane_x = -var.dir_y * 0.66
+        var.plane_y = var.dir_x * 0.66
+        // Keep the view rendered beneath the pause overlay.
+        draw_objects()
+        draw_pause()
+    else when var.mode == 3 or var.mode == 4
+        draw_end()
+    else
+        // Camera direction and 66-degree field of view.
+        var.dir_x = math.cos(var.angle)
+        var.dir_y = math.sin(var.angle)
+        var.plane_x = -var.dir_y * 0.66
+        var.plane_y = var.dir_x * 0.66
+        draw_world()
+        draw_objects()
+        draw_hud()
+        when var.pulse_timer > 0
+            draw.circle(var.screen, 960, 540, 160 * (1 - var.pulse_timer / 0.32), color.rgba(80, 230, 255, 55))
+        end
+    end
+    canvas.present(var.screen)
+end

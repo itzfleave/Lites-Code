@@ -7,7 +7,8 @@ It opens in an Edge or Chrome app window and works offline. Nothing else has to 
 - Errors underlined while you type, with quick fixes (`Ctrl+.`) and "Fix all" in Commands
 - Typing mistakes such as `shwo` are corrected (can be turned off in settings)
 - Debugger: click left of a line number for a breakpoint. `F5` debug/continue, `F10` over,
-  `F11` into, `Shift+F11` out, `Shift+F5` stop. Variables and call stack are shown.
+  `F8` into, `Shift+F8` out, `Shift+F5` stop. Variables and call stack are shown.
+- Fullscreen `F11` (also in Settings)
 - Run `Ctrl+F5`, build app `Ctrl+Shift+B`, format `Shift+Alt+F`
 - Go to definition `F12`, rename `F2`, find and replace `Ctrl+F` / `Ctrl+H`
 - Files, outline, search in folder, library installer, function reference

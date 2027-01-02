@@ -61,8 +61,8 @@ const pickFolder = () => ask('Open folder', body => {
   const show = async dir => {
     try {
       const r = await api('list', { dir }); input.value = r.dir; list.textContent = '';
-      const up = el('div', 'row', '⬆ up one folder'); up.onclick = () => show(r.parent); list.append(up);
-      for (const e of r.entries) if (e.dir) { const row = el('div', 'row', '📁 ' + e.name); row.onclick = () => show(e.path); list.append(row); }
+      const up = el('div', 'row', '.. (up one folder)'); up.onclick = () => show(r.parent); list.append(up);
+      for (const e of r.entries) if (e.dir) { const row = el('div', 'row folder', e.name); row.onclick = () => show(e.path); list.append(row); }
     } catch (e) { status(e.message); }
   };
   input.onchange = () => show(input.value);
@@ -76,11 +76,11 @@ async function drawFolder(container, dir) {
   try { r = await api('list', { dir }); } catch (e) { status(e.message); return; }
   container.textContent = '';
   for (const e of r.entries) {
-    const row = el('div', 'row', (e.dir ? '▸ 📁 ' : '   ') + e.name); row.dataset.path = e.path; row.title = e.path;
+    const row = el('div', 'row ' + (e.dir ? 'folder' : 'file'), e.name); row.dataset.path = e.path; row.title = e.path;
     container.append(row);
     if (e.dir) {
       const kids = el('div', 'kids'); kids.hidden = true; container.append(kids);
-      row.onclick = () => { kids.hidden = !kids.hidden; row.textContent = (kids.hidden ? '▸ 📁 ' : '▾ 📁 ') + e.name; if (!kids.hidden) drawFolder(kids, e.path); };
+      row.onclick = () => { kids.hidden = !kids.hidden; row.classList.toggle('open', !kids.hidden); if (!kids.hidden) drawFolder(kids, e.path); };
     } else row.onclick = () => open(e.path);
     if (e.path === current) row.classList.add('on');
   }
@@ -120,7 +120,7 @@ function activate(path) {
 function drawTabs() {
   const bar = $('#tabs'); bar.textContent = '';
   for (const [path, tab] of tabs) {
-    const t = el('div', 'tab' + (path === current ? ' on' : ''), base(path)), x = el('b', '', tab.model.getValue() !== tab.saved ? '●' : '✕');
+    const t = el('div', 'tab' + (path === current ? ' on' : ''), base(path)), x = el('b', '', tab.model.getValue() !== tab.saved ? '•' : '×');
     t.title = path; t.append(x);
     t.onclick = () => activate(path);
     x.onclick = e => { e.stopPropagation(); closeTab(path); };
@@ -191,11 +191,11 @@ function drawProblems() {
   $('#problemCount').textContent = list.length || '';
   if (!list.length) { box.append(el('div', 'problem dim', 'No problems found.')); return; }
   for (const p of list) {
-    const row = el('div', 'problem'); row.append(el('i', '', '✖'), el('span', '', p.file + ':' + p.line + '  ' + p.message));
+    const row = el('div', 'problem'); row.append(el('i', '', 'Error'), el('span', '', p.file + ':' + p.line + '  ' + p.message));
     row.onclick = () => { if (p.file === base(tab.path)) { editor.setPosition({ lineNumber: p.line, column: 1 }); editor.revealLineInCenter(p.line); editor.focus(); } };
-    for (const f of fixesFor(tab, p)) { const b = el('button', '', '💡 ' + f.title); b.onclick = e => { e.stopPropagation(); applyFix(tab, f); }; row.append(b); }
+    for (const f of fixesFor(tab, p)) { const b = el('button', '', f.title); b.onclick = e => { e.stopPropagation(); applyFix(tab, f); }; row.append(b); }
     const missing = p.message.match(/cannot find library.*lites install (\w+)/);
-    if (missing) { const b = el('button', '', '⬇ Install ' + missing[1]); b.onclick = async e => { e.stopPropagation(); b.textContent = 'Installing…'; try { print((await api('library', { name: missing[1], op: 'install' })).output); await loadLibs(); check(tab); } catch (x) { print(x.message + '\n', 'err'); showPanel('output'); } }; row.append(b); }
+    if (missing) { const b = el('button', '', 'Install ' + missing[1]); b.onclick = async e => { e.stopPropagation(); b.textContent = 'Installing…'; try { print((await api('library', { name: missing[1], op: 'install' })).output); await loadLibs(); check(tab); } catch (x) { print(x.message + '\n', 'err'); showPanel('output'); } }; row.append(b); }
     box.append(row);
   }
 }
@@ -317,7 +317,7 @@ async function buildApp() {
 function drawOutline() {
   const box = $('#outline'), tab = tabs.get(current); box.textContent = '';
   const fns = tab ? Lites.symbols(tab.model.getValue()).functions : [];
-  for (const f of fns) { const row = el('div', 'row', 'ƒ ' + f.name + ' '); row.append(el('small', '', '(' + f.params + ')')); row.onclick = () => { editor.setPosition({ lineNumber: f.line, column: 1 }); editor.revealLineInCenter(f.line); editor.focus(); }; box.append(row); }
+  for (const f of fns) { const row = el('div', 'row', f.name + ' '); row.append(el('small', '', '(' + f.params + ')')); row.onclick = () => { editor.setPosition({ lineNumber: f.line, column: 1 }); editor.revealLineInCenter(f.line); editor.focus(); }; box.append(row); }
   if (!fns.length) box.append(el('div', 'row dim', 'No functions in this file.'));
 }
 async function search() {
@@ -345,7 +345,7 @@ async function search() {
 function drawLibs() {
   const box = $('#libList'); box.textContent = '';
   for (const l of libs) {
-    const row = el('div', 'row', '📦 ' + l.name + ' '); row.append(el('small', '', Lites.symbols(l.source).functions.length + ' functions'));
+    const row = el('div', 'row', l.name + ' '); row.append(el('small', '', Lites.symbols(l.source).functions.length + ' functions'));
     row.title = 'Click to add "use ' + l.name + '" to the current file';
     row.onclick = () => { const tab = tabs.get(current); if (tab && !Lites.symbols(tab.model.getValue()).uses.includes(l.name)) applyFix(tab, { insert: 1, text: 'use ' + l.name }); };
     box.append(row);
@@ -360,6 +360,12 @@ function drawHelp() {
   for (const [name, label] of all.filter(x => x[1].toLowerCase().includes(q)).slice(0, 300)) {
     const row = el('div', 'help', label); row.title = 'Insert'; row.onclick = () => { if (tabs.has(current)) { editor.trigger('help', 'type', { text: name + ' (' }); editor.focus(); } }; box.append(row);
   }
+}
+
+function setFullscreen(on) {
+  if (on === !!document.fullscreenElement) return;
+  const done = on ? document.documentElement.requestFullscreen() : document.exitFullscreen();
+  done.catch(() => status('This window does not allow fullscreen.'));
 }
 
 // ---------- commands ----------
@@ -383,6 +389,7 @@ const commands = {
   format: () => editor.getAction('editor.action.formatDocument').run(),
   refresh: () => drawFolder($('#tree'), folder),
   clear: () => { $('#output').textContent = ''; },
+  fullscreen: () => setFullscreen(!document.fullscreenElement),
   palette: () => { editor.focus(); editor.trigger('ui', 'editor.action.quickCommand'); },
   async settings() {
     const r = await ask('Settings', body => {
@@ -391,9 +398,10 @@ const commands = {
       const theme = el('select'); for (const t of ['dark', 'light']) theme.append(new Option(t, t)); theme.value = settings.theme; add('theme', 'Theme', theme);
       const size = el('input'); size.type = 'number'; size.min = 10; size.max = 30; size.value = settings.fontSize; size.style.width = '80px'; add('fontSize', 'Font size', size);
       for (const [k, label] of [['autocorrect', 'Fix typing mistakes automatically'], ['autosave', 'Save automatically'], ['minimap', 'Show minimap'], ['wrap', 'Wrap long lines']]) { const c = el('input'); c.type = 'checkbox'; c.checked = settings[k]; add(k, label, c); }
-      return () => ({ theme: theme.value, fontSize: Math.min(30, Math.max(10, +size.value || 14)), autocorrect: fields.autocorrect.checked, autosave: fields.autosave.checked, minimap: fields.minimap.checked, wrap: fields.wrap.checked });
+      const full = el('input'); full.type = 'checkbox'; full.checked = !!document.fullscreenElement; add('fullscreen', 'Fullscreen (F11)', full);
+      return () => ({ theme: theme.value, fontSize: Math.min(30, Math.max(10, +size.value || 14)), autocorrect: fields.autocorrect.checked, autosave: fields.autosave.checked, minimap: fields.minimap.checked, wrap: fields.wrap.checked, fullscreen: full.checked });
     });
-    if (r) { Object.assign(settings, r); store.set('settings', settings); applySettings(); }
+    if (r) { setFullscreen(r.fullscreen); delete r.fullscreen; Object.assign(settings, r); store.set('settings', settings); applySettings(); }
   },
 };
 function applySettings() {
@@ -415,13 +423,13 @@ require.config({ paths: { vs: '/vs' } });
 require(['vs/editor/editor.main'], async () => {
   monaco = window.monaco;
   Lites.register(monaco, () => libs);
-  editor = monaco.editor.create($('#editor'), { model: null, automaticLayout: true, glyphMargin: true, theme: 'lites-dark', tabSize: 4, fontFamily: '"Cascadia Code", Consolas, monospace', scrollBeyondLastLine: false, bracketPairColorization: { enabled: true }, formatOnPaste: false, fixedOverflowWidgets: true });
+  editor = monaco.editor.create($('#editor'), { model: null, automaticLayout: true, glyphMargin: true, theme: 'lites-dark', tabSize: 4, fontFamily: '"Cascadia Code", Consolas, monospace', scrollBeyondLastLine: false, formatOnPaste: false, bracketPairColorization: { enabled: false }, fixedOverflowWidgets: true });
   window.studio = { editor, commands, tabs, toggleBreak, open };
   applySettings();
 
   const K = monaco.KeyCode, M = monaco.KeyMod;
-  const actions = [['save', 'Save file', M.CtrlCmd | K.KeyS], ['saveAll', 'Save all'], ['run', 'Run', M.CtrlCmd | K.F5], ['debug', 'Debug / Continue', K.F5], ['stop', 'Stop', M.Shift | K.F5],
-    ['stepDebug', 'Step over / start paused', K.F10], ['into', 'Step into', K.F11], ['out', 'Step out', M.Shift | K.F11], ['build', 'Build app', M.CtrlCmd | M.Shift | K.KeyB],
+  const actions = [['save', 'Save file', M.CtrlCmd | K.KeyS], ['saveAll', 'Save all'], ['run', 'Run', M.CtrlCmd | K.F5], ['debug', 'Debug / Continue', K.F5], ['stop', 'Stop', M.Shift | K.F5], ['fullscreen', 'Toggle fullscreen'],
+    ['stepDebug', 'Step over / start paused', K.F10], ['into', 'Step into', K.F8], ['out', 'Step out', M.Shift | K.F8], ['build', 'Build app', M.CtrlCmd | M.Shift | K.KeyB],
     ['fixAll', 'Fix all errors that can be fixed'], ['newFile', 'New file', M.CtrlCmd | M.Alt | K.KeyN], ['newProject', 'New project'], ['openFolder', 'Open folder', M.CtrlCmd | K.KeyO], ['settings', 'Settings']];
   for (const [id, label, key] of actions) editor.addAction({ id: 'lites.' + id, label: 'Lites: ' + label, keybindings: key ? [key] : [], run: () => commands[id]() });
   editor.addAction({ id: 'lites.breakpoint', label: 'Lites: Toggle breakpoint', keybindings: [K.F9], run: () => toggleBreak(editor.getPosition().lineNumber) });
@@ -462,9 +470,13 @@ require(['vs/editor/editor.main'], async () => {
   };
   window.addEventListener('keydown', e => {          // shortcuts when the editor does not have focus
     if (editor.hasTextFocus()) return;
-    const key = e.key === 'F5' ? (e.ctrlKey ? 'run' : e.shiftKey ? 'stop' : 'debug') : e.ctrlKey && e.key.toLowerCase() === 's' ? 'save' : e.key === 'F10' ? 'stepDebug' : e.key === 'F11' ? (e.shiftKey ? 'out' : 'into') : null;
+    const key = e.key === 'F5' ? (e.ctrlKey ? 'run' : e.shiftKey ? 'stop' : 'debug') : e.ctrlKey && e.key.toLowerCase() === 's' ? 'save' : e.key === 'F10' ? 'stepDebug' : e.key === 'F8' ? (e.shiftKey ? 'out' : 'into') : null;
     if (key) { e.preventDefault(); commands[key](); }
   });
+  window.addEventListener('keydown', e => {          // F11 everywhere, also inside the editor
+    if (e.key !== 'F11') return;
+    e.preventDefault(); e.stopPropagation(); if (!e.repeat) commands.fullscreen();
+  }, true);
   splitter($('#splitSide'), $('#side'), true); splitter($('#splitPanel'), $('#panel'), false);
   window.addEventListener('beforeunload', e => { if ([...tabs.values()].some(t => t.model.getValue() !== t.saved)) e.preventDefault(); });
   window.addEventListener('pagehide', () => { navigator.sendBeacon('/api/bye?token=' + token); });

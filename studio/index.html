@@ -3,26 +3,26 @@
 <head>
 <meta charset="utf-8">
 <title>Lites Studio</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="/logo.png">
 <link rel="stylesheet" href="/vs/editor/editor.main.css" data-name="vs/editor/editor.main">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body class="dark">
 <header>
-  <div class="brand"><span class="logo">L</span> Lites Studio</div>
+  <div class="brand"><img src="/logo.png" alt="" width="20" height="20"> Lites Studio</div>
   <div class="tools">
     <button data-cmd="newFile" title="New file (Ctrl+Alt+N)">New</button>
     <button data-cmd="openFolder" title="Open folder (Ctrl+O)">Open</button>
     <button data-cmd="save" title="Save (Ctrl+S)">Save</button>
     <span class="sep"></span>
-    <button data-cmd="run" class="go" title="Run (Ctrl+F5)">▶ Run</button>
-    <button data-cmd="debug" title="Debug (F5)">🐞 Debug</button>
-    <button data-cmd="stop" class="stop" title="Stop (Shift+F5)" disabled>■ Stop</button>
+    <button data-cmd="run" class="go" title="Run (Ctrl+F5)">Run</button>
+    <button data-cmd="debug" title="Debug (F5)">Debug</button>
+    <button data-cmd="stop" class="stop" title="Stop (Shift+F5)" disabled>Stop</button>
     <span class="debugbar" hidden>
-      <button data-cmd="cont" title="Continue (F5)">⏵ Continue</button>
-      <button data-cmd="over" title="Step over (F10)">↷ Over</button>
-      <button data-cmd="into" title="Step into (F11)">↓ Into</button>
-      <button data-cmd="out" title="Step out (Shift+F11)">↑ Out</button>
+      <button data-cmd="cont" title="Continue (F5)">Continue</button>
+      <button data-cmd="over" title="Step over (F10)">Over</button>
+      <button data-cmd="into" title="Step into (F8)">Into</button>
+      <button data-cmd="out" title="Step out (Shift+F8)">Out</button>
     </span>
     <span class="sep"></span>
     <button data-cmd="build" title="Build app (Ctrl+Shift+B)">Build app</button>
@@ -30,7 +30,8 @@
   </div>
   <div class="right">
     <button data-cmd="palette" title="All commands (Ctrl+Shift+P)">Commands</button>
-    <button data-cmd="settings" title="Settings">⚙</button>
+    <button data-cmd="fullscreen" title="Fullscreen (F11)">Fullscreen</button>
+    <button data-cmd="settings" title="Settings">Settings</button>
   </div>
 </header>
 <main>
@@ -42,7 +43,7 @@
       <button data-view="libs">Libraries</button>
       <button data-view="help">Help</button>
     </nav>
-    <section id="view-files"><div class="head"><b id="folderName"></b><span><button data-cmd="newFile" title="New file">＋</button><button data-cmd="newProject" title="New project">▣</button><button data-cmd="refresh" title="Refresh">⟳</button></span></div><div id="tree"></div></section>
+    <section id="view-files"><div class="head"><b id="folderName"></b><span><button data-cmd="newFile" title="New file">+ File</button><button data-cmd="newProject" title="New project">Project</button><button data-cmd="refresh" title="Refresh">Reload</button></span></div><div id="tree"></div></section>
     <section id="view-outline" hidden><div id="outline"></div></section>
     <section id="view-search" hidden><input id="searchBox" placeholder="Search in folder, then Enter" spellcheck="false"><div id="results"></div></section>
     <section id="view-libs" hidden><input id="libName" placeholder="name, folder or owner/repo" spellcheck="false"><button id="libInstall">Install library</button><pre id="libLog"></pre><div id="libList"></div></section>
@@ -52,7 +53,7 @@
   <div id="center">
     <div id="tabs"></div>
     <div id="editor"></div>
-    <div id="welcome" hidden><h2>Lites Studio</h2><p>Open a file on the left, or:</p><button data-cmd="newFile">New file</button><button data-cmd="newProject">New project</button><button data-cmd="openFolder">Open folder</button></div>
+    <div id="welcome" hidden><img src="/logo.png" alt="" width="64" height="64"><h2>Lites Studio</h2><p>Open a file on the left, or:</p><button data-cmd="newFile">New file</button><button data-cmd="newProject">New project</button><button data-cmd="openFolder">Open folder</button></div>
     <div class="split h" id="splitPanel"></div>
     <div id="panel">
       <nav>

@@ -141,10 +141,38 @@ const Lites = (() => {
         [/[A-Za-z_]\w*/, { cases: { '@keywords': 'keyword', '@default': 'identifier' } }],
       ] },
     });
-    for (const [name, dark] of [['lites-dark', true], ['lites-light', false]]) monaco.editor.defineTheme(name, {
-      base: dark ? 'vs-dark' : 'vs', inherit: true, colors: dark ? { 'editor.background': '#16171d' } : {},
-      rules: [{ token: 'function', foreground: dark ? 'e5c07b' : '8a5a00' }, { token: 'variable', foreground: dark ? '7fd1ff' : '00639c' }, { token: 'type', foreground: dark ? '63d3b0' : '00795c' }],
-    });
+    // black, gray and white, with green only for keywords and the active things
+    for (const [name, dark] of [['lites-dark', true], ['lites-light', false]]) {
+      const c = dark
+        ? { bg: '#0e0e0e', bg2: '#161616', bg3: '#262626', line: '#2b2b2b', fg: '#e6e6e6', mid: '#b4b4b4', dim: '#6e6e6e', green: '#3fb950' }
+        : { bg: '#ffffff', bg2: '#f4f4f4', bg3: '#e4e4e4', line: '#d6d6d6', fg: '#141414', mid: '#4a4a4a', dim: '#8a8a8a', green: '#1a7f37' };
+      const colors = {
+        'editor.background': c.bg, 'editor.foreground': c.fg, 'editorCursor.foreground': c.green, focusBorder: c.dim,
+        'editorLineNumber.foreground': c.dim, 'editorLineNumber.activeForeground': c.fg,
+        'editor.lineHighlightBackground': c.bg2, 'editor.lineHighlightBorder': c.bg2,
+        'editor.selectionBackground': c.bg3, 'editor.inactiveSelectionBackground': c.bg3, 'editor.selectionHighlightBackground': c.bg3,
+        'editor.wordHighlightBackground': c.bg3, 'editor.wordHighlightStrongBackground': c.bg3,
+        'editor.findMatchBackground': c.bg3, 'editor.findMatchBorder': c.green, 'editor.findMatchHighlightBackground': c.bg3,
+        'editorBracketMatch.background': c.bg3, 'editorBracketMatch.border': c.dim,
+        'editorIndentGuide.background1': c.line, 'editorIndentGuide.activeBackground1': c.dim,
+        'editorError.foreground': c.fg, 'editorWarning.foreground': c.mid, 'editorInfo.foreground': c.mid,
+        'editorOverviewRuler.errorForeground': c.mid, 'editorLightBulb.foreground': c.fg, 'editorLightBulbAutoFix.foreground': c.fg,
+        'editorWidget.background': c.bg2, 'editorWidget.border': c.line, 'editorHoverWidget.background': c.bg2, 'editorHoverWidget.border': c.line,
+        'editorSuggestWidget.background': c.bg2, 'editorSuggestWidget.border': c.line, 'editorSuggestWidget.selectedBackground': c.bg3,
+        'editorSuggestWidget.selectedForeground': c.fg, 'editorSuggestWidget.highlightForeground': c.green, 'editorSuggestWidget.focusHighlightForeground': c.green,
+        'list.hoverBackground': c.bg3, 'list.focusBackground': c.bg3, 'list.focusForeground': c.fg, 'list.activeSelectionBackground': c.bg3, 'list.highlightForeground': c.green,
+        'quickInput.background': c.bg2, 'quickInputList.focusBackground': c.bg3, 'quickInputList.focusForeground': c.fg, 'pickerGroup.foreground': c.mid,
+        'input.background': c.bg, 'input.border': c.line, 'inputOption.activeBorder': c.green, 'textLink.foreground': c.green,
+        'widget.shadow': '#00000000', 'scrollbar.shadow': '#00000000',
+      };
+      for (const kind of ['method', 'function', 'variable', 'keyword', 'snippet', 'color', 'field', 'constant', 'class', 'module', 'text']) colors['symbolIcon.' + kind + 'Foreground'] = c.mid;
+      const rule = (token, color, fontStyle) => ({ token, foreground: color.slice(1), fontStyle });
+      monaco.editor.defineTheme(name, {
+        base: dark ? 'vs-dark' : 'vs', inherit: true, colors,
+        rules: [rule('', c.fg), rule('keyword', c.green), rule('comment', c.dim, 'italic'), rule('string', c.mid), rule('number', c.mid), rule('function', c.fg, 'bold'),
+          rule('variable', c.fg), rule('identifier', c.fg), rule('type', c.mid), rule('constant', c.mid), rule('delimiter', c.dim)],
+      });
+    }
 
     const libraryFunctions = model => {
       const used = symbols(model.getValue()).uses;

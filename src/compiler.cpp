@@ -895,14 +895,14 @@ struct VMGen {
                     load(v.slot, v.local); immediate((double)v.field); expression(rhs);
                     builtin(rtIndex("rt_set_field"), 3);
                 } else {
-                    // Match the native backend's evaluation order: RHS before reading the channel.
+                    // Match the native backend exactly: preserve the original color for the
+                    // write, evaluate RHS, then read the (possibly side-effect-updated) channel.
+                    load(v.slot, v.local); immediate((double)v.field);
                     expression(rhs);
                     load(v.slot, v.local); immediate((double)v.field);
                     builtin(rtIndex("rt_field"), 2);
                     op(LVM_SWAP);
                     numeric(s.s.substr(0, 1));
-                    load(v.slot, v.local); immediate((double)v.field);
-                    op(LVM_ROTATE3);
                     builtin(rtIndex("rt_set_field"), 3);
                 }
                 store(v.slot, v.local);

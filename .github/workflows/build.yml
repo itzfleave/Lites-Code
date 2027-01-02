@@ -51,6 +51,8 @@ jobs:
           ./out/lites check examples/basics.li
           ./out/lites check examples/input.li
           ./out/lites check examples/star_catcher.li
+          ./out/lites check examples/everworld_afterlight.li
+          ./out/lites build examples/everworld_afterlight.li
           sh tests/debugger.sh
 
       - name: Refresh the checked-in Windows executable

@@ -1,0 +1,54 @@
+// Exercise language features through both the bytecode interpreter and native compiler.
+var.total = 0
+repeat 4
+    var.total += 2
+end
+test.expect(var.total == 8, "repeat loop and numeric assignment")
+
+fn.multiply (var.left, var.right = 3)
+    return var.left * var.right
+end
+var.product = multiply(5)
+test.expect(var.product == 15, "function call and default parameter")
+
+fn.factorial (var.n)
+    when var.n <= 1
+        return 1
+    else
+        return var.n * factorial(var.n - 1)
+    end
+end
+test.expect(factorial(5) == 120, "recursive function calls")
+
+var.skip_sum = 0
+var.i = 0
+while var.i < 5
+    var.i += 1
+    when var.i == 2
+        continue
+    end
+    var.skip_sum += var.i
+end
+test.expect(var.skip_sum == 13, "while loop and continue")
+
+var.items = array.create()
+array.push.number(var.items, 7)
+array.push.number(var.items, 11)
+test.expect(array.length(var.items) == 2, "dynamic array length")
+test.expect(array.get.number(var.items, 1) == 11, "dynamic array indexing")
+
+var.scores = map.create()
+map.set.number(var.scores, "Fleave", 42)
+test.expect(map.has(var.scores, "Fleave"), "map key lookup")
+test.expect(map.get.number(var.scores, "Fleave") == 42, "map value lookup")
+
+var.label = "score=" + map.get.number(var.scores, "Fleave")
+test.expect(var.label == "score=42", "text conversion and concatenation")
+
+var.color_value = color.rgb(12, 34, 56)
+test.expect(var.color_value.red == 12, "color channel read")
+var.color_value.green = 99
+test.expect(var.color_value.green == 99, "color channel write")
+
+var.logical = true and (factorial(3) == 6)
+test.expect(var.logical, "boolean logic and short circuit");

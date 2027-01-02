@@ -1,0 +1,1423 @@
+// EVERWORLD: AFTERLIGHT
+// A full-screen 2D exploration, puzzle-survival and guardian game for Lites.
+// Controls: WASD / arrows move, SHIFT dash, SPACE pulse, E interact,
+// 1-3 buy upgrades at the hub, P / ESC pause, ENTER confirm.
+//
+// Built only with Lites 0.2 language/runtime features. No external assets.
+
+enum Screen
+    Title
+    Help
+    Playing
+    Paused
+    Defeat
+    Victory
+end
+
+enum Terrain
+    Wall
+    Ground
+    Meadow
+    Water
+    Crystal
+end
+
+enum GuardianState
+    Roam
+    Chase
+    Stunned
+end
+
+window.create("EVERWORLD: AFTERLIGHT", 1920, 1080)
+var.canvas = canvas.create(1920, 1080)
+
+// ---------- palette ----------
+var.ink = color.rgb(5, 10, 17)
+var.panel = color.rgba(8, 18, 28, 232)
+var.panel_edge = color.rgb(48, 83, 92)
+var.white = color.rgb(232, 246, 242)
+var.muted = color.rgb(132, 165, 165)
+var.mint = color.rgb(80, 245, 190)
+var.cyan = color.rgb(72, 218, 255)
+var.gold = color.rgb(255, 210, 105)
+var.orange = color.rgb(255, 142, 84)
+var.red = color.rgb(255, 86, 112)
+var.violet = color.rgb(174, 125, 255)
+var.wall_color = color.rgb(12, 22, 31)
+var.wall_highlight = color.rgb(27, 46, 55)
+var.floor_color = color.rgb(21, 39, 43)
+var.meadow_color = color.rgb(24, 55, 48)
+var.water_color = color.rgb(12, 55, 72)
+var.crystal_color = color.rgb(27, 57, 68)
+
+// ---------- world ----------
+var.world_w = 64
+var.world_h = 48
+var.tile_size = 64
+var.world = array.create()
+list.reserve(var.world, var.world_w * var.world_h)
+
+var.camera_x = 0
+var.camera_y = 0
+var.world_seed = 20270102
+var.minimap = image.create(128, 96)
+var.minimap_echo = image.create(128, 96)
+var.title_art = image.create(96, 96)
+var.title_edges = image.create(96, 96)
+var.player_sprite = image.create(40, 40)
+var.player_outline = image.create(40, 40)
+var.visual_signature = 0
+
+// ---------- persistent profile and settings ----------
+var.save_path = "everworld_afterlight.sav"
+var.log_path = "everworld_afterlight.log"
+var.profile = map.create()
+map.set.number(var.profile, "best_score", 0)
+map.set.number(var.profile, "wins", 0)
+map.set.number(var.profile, "best_beacons", 0)
+map.set.number(var.profile, "total_shards", 0)
+var.profile_flags = map.create()
+map.set.bool(var.profile_flags, "played_before", false)
+map.set.bool(var.profile_flags, "first_win", false)
+var.profile_labels = map.create()
+map.set.text(var.profile_labels, "pilot", text.upper("KITE"))
+map.set.text(var.profile_labels, "edition", "AFTERLIGHT")
+var.settings = map.create()
+map.set.text(var.settings, "difficulty", "STANDARD")
+var.setting_flags = map.create()
+map.set.bool(var.setting_flags, "camera_shake", true)
+map.set.bool(var.setting_flags, "show_minimap", true)
+
+var.event_log = list.create()
+list.reserve(var.event_log, 12)
+
+// ---------- objects and effects ----------
+var.pylon_x = array.create()
+var.pylon_y = array.create()
+var.pylon_active = list.create()
+
+var.shard_x = array.create()
+var.shard_y = array.create()
+
+var.guardian_x = array.create()
+var.guardian_y = array.create()
+var.guardian_home_x = array.create()
+var.guardian_home_y = array.create()
+var.guardian_state = array.create()
+var.guardian_timer = array.create()
+var.guardian_cooldown = array.create()
+var.guardian_kind = array.create()
+
+var.particle_x = array.create()
+var.particle_y = array.create()
+var.particle_vx = array.create()
+var.particle_vy = array.create()
+var.particle_life = array.create()
+var.particle_kind = array.create()
+
+// ---------- game state ----------
+var.state = Screen.Title
+var.difficulty = 1
+var.dt = 0.016
+var.clock = 0
+var.elapsed = 0
+var.score = 0
+var.best_score = 0
+var.wins = 0
+var.best_beacons = 0
+var.total_shards = 0
+var.shards = 0
+var.pylons_done = 0
+var.wave = 1
+var.spawn_timer = 12
+
+var.player_x = 32 * 64 + 32
+var.player_y = 24 * 64 + 32
+var.player_vx = 0
+var.player_vy = 0
+var.player_speed = 285
+var.player_radius = 18
+var.facing_x = 0
+var.facing_y = -1
+var.move_x = 0
+var.move_y = 0
+var.next_x = 0
+var.next_y = 0
+var.hp = 3
+var.max_hp = 3
+var.invulnerability = 0
+var.dash_timer = 0
+var.dash_cooldown = 0
+var.pulse_timer = 0
+var.pulse_cooldown = 0
+var.pulse_radius = 190
+var.prompt = ""
+var.prompt_timer = 0
+var.damage_flash = 0
+
+var.upgrade_flags = 0
+var.upgrade_cost = 5
+var.warden_active = false
+var.warden_x = 32 * 64 + 32
+var.warden_y = 24 * 64 + 32
+var.warden_hp = 6
+var.warden_stun = 0
+var.warden_cooldown = 0
+var.warden_wave = 0
+var.portal_open = false
+var.world_ready = false
+
+// ---------- low-level helpers ----------
+fn.world_index (var.tx, var.ty)
+    return var.ty * var.world_w + var.tx
+end
+
+fn.tile_at (var.tx, var.ty)
+    when var.tx < 0 or var.ty < 0 or var.tx >= var.world_w or var.ty >= var.world_h
+        return Terrain.Wall
+    end
+    return array.get.number(var.world, world_index(var.tx, var.ty))
+end
+
+fn.set_tile (var.tx, var.ty, var.kind)
+    when var.tx >= 0 and var.ty >= 0 and var.tx < var.world_w and var.ty < var.world_h
+        array.set.number(var.world, world_index(var.tx, var.ty), var.kind)
+    end
+end
+
+fn.carve (var.cx, var.cy)
+    for var.oy in range (-1, 2)
+        for var.ox in range (-1, 2)
+            set_tile(var.cx + var.ox, var.cy + var.oy, Terrain.Ground)
+        end
+    end
+end
+
+fn.is_blocked (var.px, var.py)
+    var.left = math.floor((var.px - var.player_radius) / var.tile_size)
+    var.right = math.floor((var.px + var.player_radius) / var.tile_size)
+    var.top = math.floor((var.py - var.player_radius) / var.tile_size)
+    var.bottom = math.floor((var.py + var.player_radius) / var.tile_size)
+    when tile_at(var.left, var.top) == Terrain.Wall or tile_at(var.right, var.top) == Terrain.Wall or tile_at(var.left, var.bottom) == Terrain.Wall or tile_at(var.right, var.bottom) == Terrain.Wall
+        return true
+    end
+    return false
+end
+
+fn.add_log (var.message)
+    list.push.text(var.event_log, var.message)
+    when list.length(var.event_log) > 8
+        list.remove(var.event_log, 0)
+    end
+end
+
+// ---------- save system ----------
+fn.load_profile ()
+    when file.exists(var.save_path)
+        var.saved = file.read(var.save_path)
+        var.parts = text.split(var.saved, "|")
+        when list.length(var.parts) >= 5
+            map.set.number(var.profile, "best_score", math.max(0, text.number(list.get.text(var.parts, 0))))
+            map.set.number(var.profile, "wins", math.max(0, text.number(list.get.text(var.parts, 1))))
+            map.set.number(var.profile, "best_beacons", math.max(0, text.number(list.get.text(var.parts, 2))))
+            map.set.number(var.profile, "total_shards", math.max(0, text.number(list.get.text(var.parts, 3))))
+            map.set.bool(var.profile_flags, "played_before", text.number(list.get.text(var.parts, 4)) > 0)
+        end
+        list.free(var.parts)
+    end
+    var.best_score = map.get.number(var.profile, "best_score")
+    var.wins = map.get.number(var.profile, "wins")
+    var.best_beacons = map.get.number(var.profile, "best_beacons")
+    var.total_shards = map.get.number(var.profile, "total_shards")
+end
+
+fn.save_profile ()
+    map.set.number(var.profile, "best_score", math.max(var.best_score, var.score))
+    map.set.number(var.profile, "wins", var.wins)
+    map.set.number(var.profile, "best_beacons", math.max(var.best_beacons, var.pylons_done))
+    map.set.number(var.profile, "total_shards", var.total_shards)
+    map.set.bool(var.profile_flags, "played_before", true)
+    var.save_text = text.from(map.get.number(var.profile, "best_score")) + "|" + text.from(map.get.number(var.profile, "wins")) + "|" + text.from(map.get.number(var.profile, "best_beacons")) + "|" + text.from(map.get.number(var.profile, "total_shards")) + "|1"
+    file.write(var.save_path, var.save_text)
+    file.write(var.log_path, text.join(var.event_log, "\n"))
+    var.best_score = map.get.number(var.profile, "best_score")
+    var.best_beacons = map.get.number(var.profile, "best_beacons")
+end
+
+// ---------- visual asset generation ----------
+fn.build_visuals ()
+    var.sy = 0
+    while var.sy < 40
+        var.sx = 0
+        while var.sx < 40
+            var.dx = var.sx - 19.5
+            var.dy = var.sy - 19.5
+            var.dist = math.sqrt(var.dx * var.dx + var.dy * var.dy)
+            var.pixel_color = color.rgba(0, 0, 0, 0)
+            when var.dist < 17
+                var.pixel_color = color.rgba(29, 121, 132, 255)
+            end
+            when var.dist < 13
+                var.pixel_color = color.rgba(70, 239, 201, 255)
+            end
+            when var.dist < 8
+                var.pixel_color = color.rgba(215, 255, 242, 255)
+            end
+            when var.dist < 4
+                var.pixel_color = color.rgba(255, 255, 255, 255)
+            end
+            image.pixel.set(var.player_sprite, var.sx, var.sy, var.pixel_color)
+            var.sx += 1
+        end
+        var.sy += 1
+    end
+
+    var.sy = 0
+    while var.sy < 96
+        var.sx = 0
+        while var.sx < 96
+            var.dx = var.sx - 47.5
+            var.dy = var.sy - 47.5
+            var.dist = math.sqrt(var.dx * var.dx + var.dy * var.dy)
+            var.pixel_color = color.rgba(0, 0, 0, 0)
+            when var.dist < 42 and var.dist > 35
+                var.pixel_color = color.rgba(75, 230, 198, 255)
+            else when var.dist < 28 and var.dist > 24
+                var.pixel_color = color.rgba(100, 190, 255, 255)
+            else when var.dist < 10
+                var.pixel_color = color.rgba(255, 222, 145, 255)
+            end
+            image.pixel.set(var.title_art, var.sx, var.sy, var.pixel_color)
+            var.sx += 1
+        end
+        var.sy += 1
+    end
+
+    var.player_outline = image.copy(var.player_sprite)
+    image.filter.apply(var.player_outline, "edge")
+    var.title_edges = image.copy(var.title_art)
+    image.filter.apply(var.title_edges, "edge")
+    var.visual_signature = image.compare(var.title_art, var.title_edges)
+end
+
+// ---------- world generation ----------
+fn.build_minimap ()
+    var.my = 0
+    while var.my < var.world_h
+        var.mx = 0
+        while var.mx < var.world_w
+            var.kind = tile_at(var.mx, var.my)
+            var.map_color = color.rgb(30, 52, 53)
+            match var.kind
+                case Terrain.Wall
+                    var.map_color = color.rgb(15, 25, 34)
+                case Terrain.Ground
+                    var.map_color = color.rgb(85, 115, 104)
+                case Terrain.Meadow
+                    var.map_color = color.rgb(65, 145, 104)
+                case Terrain.Water
+                    var.map_color = color.rgb(45, 132, 177)
+                case Terrain.Crystal
+                    var.map_color = color.rgb(115, 195, 214)
+                default
+                    var.map_color = color.rgb(30, 52, 53)
+            end
+            image.pixel.set(var.minimap, var.mx * 2, var.my * 2, var.map_color)
+            image.pixel.set(var.minimap, var.mx * 2 + 1, var.my * 2, var.map_color)
+            image.pixel.set(var.minimap, var.mx * 2, var.my * 2 + 1, var.map_color)
+            image.pixel.set(var.minimap, var.mx * 2 + 1, var.my * 2 + 1, var.map_color)
+            var.mx += 1
+        end
+        var.my += 1
+    end
+    var.minimap_echo = image.copy(var.minimap)
+    image.filter.apply(var.minimap_echo, "edge")
+end
+
+fn.build_world ()
+    array.clear(var.world)
+    for var.ty in range (0, var.world_h)
+        for var.tx in range (0, var.world_w)
+            var.kind = Terrain.Ground
+            var.roll = math.random(0, 100)
+            when var.tx == 0 or var.ty == 0 or var.tx == var.world_w - 1 or var.ty == var.world_h - 1
+                var.kind = Terrain.Wall
+            else when var.roll < 8
+                var.kind = Terrain.Wall
+            else when var.roll < 15
+                var.kind = Terrain.Water
+            else when var.roll < 28
+                var.kind = Terrain.Meadow
+            else when var.roll < 32
+                var.kind = Terrain.Crystal
+            end
+            array.push.number(var.world, var.kind)
+        end
+    end
+
+    // A cross-shaped safe route links the central hub to every region.
+    for var.cx in range (8, 56)
+        carve(var.cx, 24)
+    end
+    for var.cy in range (7, 41)
+        carve(32, var.cy)
+    end
+
+    // Four branch routes lead to the ancient beacons.
+    for var.cx in range (8, 33)
+        carve(var.cx, 8)
+    end
+    for var.cy in range (8, 25)
+        carve(8, var.cy)
+    end
+    for var.cx in range (32, 56)
+        carve(var.cx, 8)
+    end
+    for var.cy in range (8, 25)
+        carve(55, var.cy)
+    end
+    for var.cx in range (8, 33)
+        carve(var.cx, 40)
+    end
+    for var.cy in range (24, 41)
+        carve(8, var.cy)
+    end
+    for var.cx in range (32, 56)
+        carve(var.cx, 40)
+    end
+    for var.cy in range (24, 41)
+        carve(55, var.cy)
+    end
+
+    // Clear the hub and the four beacon chambers.
+    for var.ry in range (21, 28)
+        for var.rx in range (29, 36)
+            set_tile(var.rx, var.ry, Terrain.Ground)
+        end
+    end
+    for var.ry in range (5, 12)
+        for var.rx in range (5, 12)
+            set_tile(var.rx, var.ry, Terrain.Ground)
+        end
+        for var.rx in range (52, 59)
+            set_tile(var.rx, var.ry, Terrain.Ground)
+        end
+    end
+    for var.ry in range (37, 44)
+        for var.rx in range (5, 12)
+            set_tile(var.rx, var.ry, Terrain.Ground)
+        end
+        for var.rx in range (52, 59)
+            set_tile(var.rx, var.ry, Terrain.Ground)
+        end
+    end
+    build_minimap()
+end
+
+// ---------- entity creation ----------
+fn.spawn_guardian (var.gx, var.gy, var.kind)
+    list.push.number(var.guardian_x, var.gx)
+    list.push.number(var.guardian_y, var.gy)
+    list.push.number(var.guardian_home_x, var.gx)
+    list.push.number(var.guardian_home_y, var.gy)
+    list.push.number(var.guardian_state, GuardianState.Roam)
+    list.push.number(var.guardian_timer, 0)
+    list.push.number(var.guardian_cooldown, 1 + math.random(0, 8) / 10)
+    list.push.number(var.guardian_kind, var.kind)
+end
+
+fn.setup_entities ()
+    list.clear(var.pylon_x)
+    list.clear(var.pylon_y)
+    list.clear(var.pylon_active)
+    list.clear(var.shard_x)
+    list.clear(var.shard_y)
+    list.clear(var.guardian_x)
+    list.clear(var.guardian_y)
+    list.clear(var.guardian_home_x)
+    list.clear(var.guardian_home_y)
+    list.clear(var.guardian_state)
+    list.clear(var.guardian_timer)
+    list.clear(var.guardian_cooldown)
+    list.clear(var.guardian_kind)
+    list.clear(var.particle_x)
+    list.clear(var.particle_y)
+    list.clear(var.particle_vx)
+    list.clear(var.particle_vy)
+    list.clear(var.particle_life)
+    list.clear(var.particle_kind)
+
+    list.push.number(var.pylon_x, 8 * 64 + 32)
+    list.push.number(var.pylon_y, 8 * 64 + 32)
+    list.push.number(var.pylon_x, 55 * 64 + 32)
+    list.push.number(var.pylon_y, 8 * 64 + 32)
+    list.push.number(var.pylon_x, 8 * 64 + 32)
+    list.push.number(var.pylon_y, 40 * 64 + 32)
+    list.push.number(var.pylon_x, 55 * 64 + 32)
+    list.push.number(var.pylon_y, 40 * 64 + 32)
+    for var.p in range (0, 4)
+        list.push.bool(var.pylon_active, false)
+    end
+
+    // Energy fragments are placed along the guaranteed routes and side paths.
+    list.push.number(var.shard_x, 16 * 64 + 32)
+    list.push.number(var.shard_y, 24 * 64 + 32)
+    list.push.number(var.shard_x, 48 * 64 + 32)
+    list.push.number(var.shard_y, 24 * 64 + 32)
+    list.push.number(var.shard_x, 32 * 64 + 32)
+    list.push.number(var.shard_y, 15 * 64 + 32)
+    list.push.number(var.shard_x, 32 * 64 + 32)
+    list.push.number(var.shard_y, 33 * 64 + 32)
+    list.push.number(var.shard_x, 8 * 64 + 32)
+    list.push.number(var.shard_y, 16 * 64 + 32)
+    list.push.number(var.shard_x, 55 * 64 + 32)
+    list.push.number(var.shard_y, 16 * 64 + 32)
+    list.push.number(var.shard_x, 8 * 64 + 32)
+    list.push.number(var.shard_y, 32 * 64 + 32)
+    list.push.number(var.shard_x, 55 * 64 + 32)
+    list.push.number(var.shard_y, 32 * 64 + 32)
+    list.push.number(var.shard_x, 20 * 64 + 32)
+    list.push.number(var.shard_y, 8 * 64 + 32)
+    list.push.number(var.shard_x, 44 * 64 + 32)
+    list.push.number(var.shard_y, 8 * 64 + 32)
+    list.push.number(var.shard_x, 20 * 64 + 32)
+    list.push.number(var.shard_y, 40 * 64 + 32)
+    list.push.number(var.shard_x, 44 * 64 + 32)
+    list.push.number(var.shard_y, 40 * 64 + 32)
+    list.push.number(var.shard_x, 27 * 64 + 32)
+    list.push.number(var.shard_y, 8 * 64 + 32)
+    list.push.number(var.shard_x, 37 * 64 + 32)
+    list.push.number(var.shard_y, 40 * 64 + 32)
+    list.push.number(var.shard_x, 13 * 64 + 32)
+    list.push.number(var.shard_y, 24 * 64 + 32)
+    list.push.number(var.shard_x, 51 * 64 + 32)
+    list.push.number(var.shard_y, 24 * 64 + 32)
+
+    spawn_guardian(17 * 64 + 32, 23 * 64 + 32, 0)
+    spawn_guardian(47 * 64 + 32, 23 * 64 + 32, 0)
+    spawn_guardian(32 * 64 + 32, 13 * 64 + 32, 0)
+    spawn_guardian(32 * 64 + 32, 35 * 64 + 32, 0)
+    spawn_guardian(8 * 64 + 32, 18 * 64 + 32, 0)
+    spawn_guardian(55 * 64 + 32, 18 * 64 + 32, 0)
+    spawn_guardian(8 * 64 + 32, 36 * 64 + 32, 0)
+    spawn_guardian(55 * 64 + 32, 36 * 64 + 32, 0)
+end
+
+// ---------- new expedition ----------
+fn.start_game ()
+    var.world_seed = math.floor(time.millis()) % 100000000
+    math.seed(var.world_seed)
+    build_world()
+    setup_entities()
+    var.player_x = 32 * 64 + 32
+    var.player_y = 24 * 64 + 32
+    var.facing_x = 0
+    var.facing_y = -1
+    var.hp = 3
+    var.max_hp = 3
+    var.shards = 0
+    var.pylons_done = 0
+    var.elapsed = 0
+    var.score = 0
+    var.wave = 1
+    var.spawn_timer = 15
+    var.invulnerability = 1.2
+    var.dash_timer = 0
+    var.dash_cooldown = 0
+    var.pulse_timer = 0
+    var.pulse_cooldown = 0
+    var.prompt = ""
+    var.prompt_timer = 0
+    var.damage_flash = 0
+    var.upgrade_flags = 0
+    var.warden_active = false
+    var.warden_hp = 6
+    var.warden_stun = 0
+    var.warden_cooldown = 1.4
+    var.portal_open = false
+    var.camera_x = math.clamp(var.player_x - 960, 0, var.world_w * 64 - 1920)
+    var.camera_y = math.clamp(var.player_y - 540, 0, var.world_h * 64 - 1080)
+    list.clear(var.event_log)
+    add_log("The Afterlight wakes.")
+    add_log("Find the four beacons.")
+    map.set.text(var.settings, "difficulty", "STANDARD")
+    when var.difficulty == 0
+        map.set.text(var.settings, "difficulty", "CALM")
+    else when var.difficulty == 2
+        map.set.text(var.settings, "difficulty", "RIFT")
+    end
+    map.set.bool(var.profile_flags, "played_before", true)
+    var.state = Screen.Playing
+    sound.tone(620, 0.14)
+end
+
+// ---------- player movement and abilities ----------
+fn.spawn_particles (var.px, var.py, var.amount, var.kind)
+    for var.n in range (0, var.amount)
+        list.push.number(var.particle_x, var.px)
+        list.push.number(var.particle_y, var.py)
+        list.push.number(var.particle_vx, math.random(-190, 190))
+        list.push.number(var.particle_vy, math.random(-190, 190))
+        list.push.number(var.particle_life, 0.35 + math.random(0, 75) / 100)
+        list.push.number(var.particle_kind, var.kind)
+    end
+end
+
+fn.damage_player ()
+    when var.invulnerability <= 0
+        var.hp -= 1
+        var.invulnerability = 1.25
+        var.damage_flash = 0.28
+        sound.tone(130, 0.18)
+        add_log("The rift pushed you back.")
+        spawn_particles(var.player_x, var.player_y, 14, 2)
+    end
+end
+
+fn.move_player ()
+    var.move_x = 0
+    var.move_y = 0
+    when input.key("left") or input.key("a")
+        var.move_x -= 1
+    end
+    when input.key("right") or input.key("d")
+        var.move_x += 1
+    end
+    when input.key("up") or input.key("w")
+        var.move_y -= 1
+    end
+    when input.key("down") or input.key("s")
+        var.move_y += 1
+    end
+
+    when var.move_x != 0 or var.move_y != 0
+        var.move_length = math.sqrt(var.move_x * var.move_x + var.move_y * var.move_y)
+        var.move_x = var.move_x / var.move_length
+        var.move_y = var.move_y / var.move_length
+        var.facing_x = var.move_x
+        var.facing_y = var.move_y
+    end
+
+    when input.pressed("shift") and var.dash_cooldown <= 0
+        var.dash_timer = 0.22
+        var.dash_cooldown = 1.15
+        sound.tone(960, 0.07)
+        spawn_particles(var.player_x, var.player_y, 8, 1)
+    end
+
+    var.speed_now = var.player_speed
+    when tile_at(math.floor(var.player_x / 64), math.floor(var.player_y / 64)) == Terrain.Water
+        var.speed_now = var.speed_now * 0.68
+    end
+    when var.dash_timer > 0
+        var.speed_now = 940
+        when bit.test(var.upgrade_flags, 2)
+            var.speed_now = 1160
+        end
+        var.speed_now = var.speed_now * 1.15
+    end
+
+    var.next_x = var.player_x + var.move_x * var.speed_now * var.dt
+    var.next_y = var.player_y + var.move_y * var.speed_now * var.dt
+    when var.dash_timer > 0 and var.move_x == 0 and var.move_y == 0
+        var.next_x = var.player_x + var.facing_x * var.speed_now * var.dt
+        var.next_y = var.player_y + var.facing_y * var.speed_now * var.dt
+    end
+
+    when not is_blocked(var.next_x, var.player_y)
+        var.player_x = var.next_x
+    end
+    when not is_blocked(var.player_x, var.next_y)
+        var.player_y = var.next_y
+    end
+end
+
+fn.use_pulse ()
+    when input.pressed("space") and var.pulse_cooldown <= 0
+        var.pulse_timer = 0.42
+        var.pulse_cooldown = 1.65
+        var.pulse_radius = 190
+        when bit.test(var.upgrade_flags, 1)
+            var.pulse_radius = 275
+            var.pulse_cooldown = 1.25
+        end
+        sound.tone(520, 0.10)
+        spawn_particles(var.player_x, var.player_y, 20, 1)
+
+        var.i = 0
+        while var.i < list.length(var.guardian_x)
+            var.dx = list.get.number(var.guardian_x, var.i) - var.player_x
+            var.dy = list.get.number(var.guardian_y, var.i) - var.player_y
+            var.dist = math.sqrt(var.dx * var.dx + var.dy * var.dy)
+            when var.dist <= var.pulse_radius
+                list.set.number(var.guardian_state, var.i, GuardianState.Stunned)
+                list.set.number(var.guardian_timer, var.i, 2.15)
+                list.set.number(var.guardian_cooldown, var.i, 1.5)
+                spawn_particles(list.get.number(var.guardian_x, var.i), list.get.number(var.guardian_y, var.i), 8, 1)
+            end
+            var.i += 1
+        end
+
+        when var.warden_active and var.warden_hp > 0
+            var.dx = var.warden_x - var.player_x
+            var.dy = var.warden_y - var.player_y
+            var.dist = math.sqrt(var.dx * var.dx + var.dy * var.dy)
+            when var.dist <= var.pulse_radius + 40 and var.warden_stun <= 0
+                var.warden_hp -= 1
+                var.warden_stun = 1.6
+                var.score += 250
+                sound.tone(1180, 0.12)
+                spawn_particles(var.warden_x, var.warden_y, 22, 3)
+                add_log("The Warden's shell cracked.")
+                when var.warden_hp <= 0
+                    var.portal_open = true
+                    add_log("The portal is open. Return to the hub.")
+                    sound.tone(1480, 0.28)
+                end
+            end
+        end
+    end
+end
+
+fn.update_guardians ()
+    var.i = 0
+    while var.i < list.length(var.guardian_x)
+        var.gx = list.get.number(var.guardian_x, var.i)
+        var.gy = list.get.number(var.guardian_y, var.i)
+        var.gstate = list.get.number(var.guardian_state, var.i)
+        var.gtimer = math.max(0, list.get.number(var.guardian_timer, var.i) - var.dt)
+        var.gcool = math.max(0, list.get.number(var.guardian_cooldown, var.i) - var.dt)
+        var.dx = var.player_x - var.gx
+        var.dy = var.player_y - var.gy
+        var.dist = math.sqrt(var.dx * var.dx + var.dy * var.dy)
+
+        when var.gstate == GuardianState.Stunned
+            when var.gtimer <= 0
+                var.gstate = GuardianState.Roam
+            end
+        else
+            when var.dist < 560
+                var.gstate = GuardianState.Chase
+                when var.dist > 1
+                    var.guardian_speed = 88 + var.difficulty * 27 + var.wave * 3
+                    var.try_x = var.gx + var.dx / var.dist * var.guardian_speed * var.dt
+                    var.try_y = var.gy + var.dy / var.dist * var.guardian_speed * var.dt
+                    when not is_blocked(var.try_x, var.gy)
+                        var.gx = var.try_x
+                    end
+                    when not is_blocked(var.gx, var.try_y)
+                        var.gy = var.try_y
+                    end
+                end
+            else
+                var.gstate = GuardianState.Roam
+                var.home_x = list.get.number(var.guardian_home_x, var.i)
+                var.home_y = list.get.number(var.guardian_home_y, var.i)
+                var.roam_phase = var.clock * 0.8 + var.i * 1.7
+                var.try_x = var.home_x + math.sin(var.roam_phase) * 38
+                var.try_y = var.home_y + math.cos(var.roam_phase * 0.7) * 28
+                when not is_blocked(var.try_x, var.try_y)
+                    var.gx = math.lerp(var.gx, var.try_x, math.min(1, var.dt * 1.2))
+                    var.gy = math.lerp(var.gy, var.try_y, math.min(1, var.dt * 1.2))
+                end
+            end
+        end
+
+        when var.gstate != GuardianState.Stunned and var.dist < 43 and var.gcool <= 0
+            damage_player()
+            var.gcool = 1.15
+            when var.dist > 1
+                var.gx -= var.dx / var.dist * 36
+                var.gy -= var.dy / var.dist * 36
+            end
+        end
+
+        list.set.number(var.guardian_x, var.i, var.gx)
+        list.set.number(var.guardian_y, var.i, var.gy)
+        list.set.number(var.guardian_state, var.i, var.gstate)
+        list.set.number(var.guardian_timer, var.i, var.gtimer)
+        list.set.number(var.guardian_cooldown, var.i, var.gcool)
+        var.i += 1
+    end
+end
+
+fn.update_shards ()
+    var.i = 0
+    while var.i < list.length(var.shard_x)
+        var.sx = list.get.number(var.shard_x, var.i)
+        var.sy = list.get.number(var.shard_y, var.i)
+        var.dx = var.sx - var.player_x
+        var.dy = var.sy - var.player_y
+        when var.dx * var.dx + var.dy * var.dy < 34 * 34
+            list.remove(var.shard_x, var.i)
+            list.remove(var.shard_y, var.i)
+            var.shards += 1
+            var.total_shards += 1
+            var.score += 125
+            sound.tone(1320, 0.08)
+            spawn_particles(var.sx, var.sy, 10, 1)
+            add_log("Energy fragment recovered.")
+        else
+            var.i += 1
+        end
+    end
+end
+
+fn.update_particles ()
+    var.i = 0
+    while var.i < list.length(var.particle_x)
+        var.px = list.get.number(var.particle_x, var.i)
+        var.py = list.get.number(var.particle_y, var.i)
+        var.vx = list.get.number(var.particle_vx, var.i)
+        var.vy = list.get.number(var.particle_vy, var.i)
+        var.life = list.get.number(var.particle_life, var.i) - var.dt
+        var.px += var.vx * var.dt
+        var.py += var.vy * var.dt
+        var.vx = var.vx * 0.94
+        var.vy = var.vy * 0.94
+        when var.life <= 0
+            list.remove(var.particle_x, var.i)
+            list.remove(var.particle_y, var.i)
+            list.remove(var.particle_vx, var.i)
+            list.remove(var.particle_vy, var.i)
+            list.remove(var.particle_life, var.i)
+            list.remove(var.particle_kind, var.i)
+        else
+            list.set.number(var.particle_x, var.i, var.px)
+            list.set.number(var.particle_y, var.i, var.py)
+            list.set.number(var.particle_vx, var.i, var.vx)
+            list.set.number(var.particle_vy, var.i, var.vy)
+            list.set.number(var.particle_life, var.i, var.life)
+            var.i += 1
+        end
+    end
+end
+
+fn.update_warden ()
+    when var.warden_active and var.warden_hp > 0
+        var.warden_stun = math.max(0, var.warden_stun - var.dt)
+        var.warden_cooldown = math.max(0, var.warden_cooldown - var.dt)
+        when var.warden_stun <= 0
+            var.dx = var.player_x - var.warden_x
+            var.dy = var.player_y - var.warden_y
+            var.dist = math.sqrt(var.dx * var.dx + var.dy * var.dy)
+            when var.dist > 1
+                var.warden_speed = 112 + var.difficulty * 22 + var.wave * 2
+                var.try_x = var.warden_x + var.dx / var.dist * var.warden_speed * var.dt
+                var.try_y = var.warden_y + var.dy / var.dist * var.warden_speed * var.dt
+                when not is_blocked(var.try_x, var.warden_y)
+                    var.warden_x = var.try_x
+                end
+                when not is_blocked(var.warden_x, var.try_y)
+                    var.warden_y = var.try_y
+                end
+            end
+        end
+        var.dx = var.player_x - var.warden_x
+        var.dy = var.player_y - var.warden_y
+        var.dist = math.sqrt(var.dx * var.dx + var.dy * var.dy)
+        when var.dist < 68 and var.warden_cooldown <= 0 and var.warden_stun <= 0
+            damage_player()
+            var.warden_cooldown = 1.0
+        end
+    end
+end
+
+fn.buy_upgrades ()
+    var.dx = var.player_x - (32 * 64 + 32)
+    var.dy = var.player_y - (24 * 64 + 32)
+    var.dist = math.sqrt(var.dx * var.dx + var.dy * var.dy)
+    when var.dist < 190
+        when input.pressed("1") and not bit.test(var.upgrade_flags, 1)
+            when var.shards >= 5
+                var.shards -= 5
+                var.upgrade_flags = bit.or(var.upgrade_flags, 1)
+                add_log("Pulse range upgraded.")
+                sound.tone(920, 0.12)
+            end
+        end
+        when input.pressed("2") and not bit.test(var.upgrade_flags, 2)
+            when var.shards >= 5
+                var.shards -= 5
+                var.upgrade_flags = bit.or(var.upgrade_flags, 2)
+                add_log("Dash drive upgraded.")
+                sound.tone(1040, 0.12)
+            end
+        end
+        when input.pressed("3") and not bit.test(var.upgrade_flags, 4)
+            when var.shards >= 6
+                var.shards -= 6
+                var.upgrade_flags = bit.or(var.upgrade_flags, 4)
+                var.max_hp = 4
+                var.hp = math.min(var.max_hp, var.hp + 1)
+                add_log("Vitality core installed.")
+                sound.tone(1160, 0.12)
+            end
+        end
+    end
+end
+
+fn.interact ()
+    when input.pressed("e")
+        var.found = false
+        var.i = 0
+        while var.i < list.length(var.pylon_x)
+            var.dx = list.get.number(var.pylon_x, var.i) - var.player_x
+            var.dy = list.get.number(var.pylon_y, var.i) - var.player_y
+            var.dist = math.sqrt(var.dx * var.dx + var.dy * var.dy)
+            when var.dist < 105 and not list.get.bool(var.pylon_active, var.i)
+                var.found = true
+                when var.shards >= 3
+                    list.set.bool(var.pylon_active, var.i, true)
+                    var.shards -= 3
+                    var.pylons_done += 1
+                    var.score += 850
+                    sound.tone(760 + var.pylons_done * 100, 0.22)
+                    spawn_particles(list.get.number(var.pylon_x, var.i), list.get.number(var.pylon_y, var.i), 28, 3)
+                    add_log("Beacon " + text.from(var.pylons_done) + " restored.")
+                else
+                    var.prompt = "You need 3 energy fragments to restore this beacon."
+                    var.prompt_timer = 2
+                end
+            end
+            var.i += 1
+        end
+
+        when not var.found and var.portal_open
+            var.dx = (32 * 64 + 32) - var.player_x
+            var.dy = (24 * 64 + 32) - var.player_y
+            when var.dx * var.dx + var.dy * var.dy < 110 * 110
+                var.state = Screen.Victory
+                var.wins += 1
+                var.score += 2000
+                sound.tone(1560, 0.5)
+                add_log("The Afterlight has returned.")
+                save_profile()
+            end
+        end
+    end
+end
+
+fn.update_prompt ()
+    when var.prompt_timer > 0
+        var.prompt_timer = math.max(0, var.prompt_timer - var.dt)
+    else
+        var.prompt = ""
+        var.i = 0
+        while var.i < list.length(var.pylon_x)
+            var.dx = list.get.number(var.pylon_x, var.i) - var.player_x
+            var.dy = list.get.number(var.pylon_y, var.i) - var.player_y
+            when var.dx * var.dx + var.dy * var.dy < 125 * 125 and not list.get.bool(var.pylon_active, var.i)
+                var.prompt = "E  //  RESTORE BEACON  //  COST: 3 ENERGY"
+            end
+            var.i += 1
+        end
+        when var.pylons_done == 4 and var.warden_hp > 0
+            var.prompt = "THE WARDEN IS HERE. USE SPACE TO DISRUPT ITS CORE."
+        else when var.portal_open
+            var.dx = (32 * 64 + 32) - var.player_x
+            var.dy = (24 * 64 + 32) - var.player_y
+            when var.dx * var.dx + var.dy * var.dy < 150 * 150
+                var.prompt = "E  //  ENTER THE AFTERLIGHT"
+            end
+        else
+            var.dx = var.player_x - (32 * 64 + 32)
+            var.dy = var.player_y - (24 * 64 + 32)
+            when var.dx * var.dx + var.dy * var.dy < 205 * 205
+                var.prompt = "HUB  //  1 PULSE+ (5)   2 DASH+ (5)   3 VITALITY (6)"
+            end
+        end
+    end
+end
+
+fn.update_game ()
+    var.elapsed += var.dt
+    var.score += var.dt * (5 + var.pylons_done * 2)
+    var.wave = 1 + math.floor(var.elapsed / 55)
+    var.invulnerability = math.max(0, var.invulnerability - var.dt)
+    var.dash_timer = math.max(0, var.dash_timer - var.dt)
+    var.dash_cooldown = math.max(0, var.dash_cooldown - var.dt)
+    var.pulse_cooldown = math.max(0, var.pulse_cooldown - var.dt)
+    var.pulse_timer = math.max(0, var.pulse_timer - var.dt)
+    var.damage_flash = math.max(0, var.damage_flash - var.dt)
+
+    move_player()
+    use_pulse()
+    buy_upgrades()
+    interact()
+    update_guardians()
+    update_warden()
+    update_shards()
+    update_particles()
+    update_prompt()
+
+    when var.pylons_done == 4 and not var.warden_active
+        var.warden_active = true
+        var.warden_x = 32 * 64 + 32
+        var.warden_y = 24 * 64 + 32
+        var.warden_hp = 6 + var.difficulty * 2
+        add_log("The Warden has awakened.")
+        sound.tone(180, 0.48)
+    end
+
+    var.spawn_timer -= var.dt
+    when var.spawn_timer <= 0 and var.pylons_done < 4 and list.length(var.guardian_x) < 14
+        match math.random(0, 3)
+            case 0
+                spawn_guardian(18 * 64 + 32, 24 * 64 + 32, 0)
+            case 1
+                spawn_guardian(46 * 64 + 32, 24 * 64 + 32, 0)
+            case 2
+                spawn_guardian(32 * 64 + 32, 14 * 64 + 32, 0)
+            default
+                spawn_guardian(32 * 64 + 32, 34 * 64 + 32, 0)
+        end
+        var.spawn_timer = math.max(8, 24 - var.difficulty * 5 - var.wave * 1.2)
+    end
+
+    var.camera_target_x = math.clamp(var.player_x - 960, 0, var.world_w * 64 - 1920)
+    var.camera_target_y = math.clamp(var.player_y - 540, 0, var.world_h * 64 - 1080)
+    when map.get.bool(var.setting_flags, "camera_shake") and var.damage_flash > 0
+        var.camera_target_x += math.sin(var.clock * 95) * 4
+        var.camera_target_y += math.cos(var.clock * 83) * 3
+    end
+    var.camera_x = math.lerp(var.camera_x, var.camera_target_x, math.min(1, var.dt * 7))
+    var.camera_y = math.lerp(var.camera_y, var.camera_target_y, math.min(1, var.dt * 7))
+
+    when var.hp <= 0
+        var.state = Screen.Defeat
+        save_profile()
+    end
+end
+
+// ---------- world rendering ----------
+fn.draw_world ()
+    canvas.clear(var.canvas, var.ink)
+    var.first_x = math.max(0, math.floor(var.camera_x / 64))
+    var.first_y = math.max(0, math.floor(var.camera_y / 64))
+    var.last_x = math.min(var.world_w, math.floor((var.camera_x + 1920) / 64) + 1)
+    var.last_y = math.min(var.world_h, math.floor((var.camera_y + 1080) / 64) + 1)
+
+    for var.ty in range (var.first_y, var.last_y)
+        for var.tx in range (var.first_x, var.last_x)
+            var.sx = var.tx * 64 - var.camera_x
+            var.sy = var.ty * 64 - var.camera_y
+            var.kind = tile_at(var.tx, var.ty)
+            match var.kind
+                case Terrain.Wall
+                    draw.rect(var.canvas, var.sx, var.sy, 64, 64, var.wall_color)
+                    draw.round_rect(var.canvas, var.sx + 5, var.sy + 5, 54, 54, 9, var.wall_highlight)
+                    draw.line(var.canvas, var.sx + 10, var.sy + 18, var.sx + 54, var.sy + 18, color.rgb(38, 60, 68))
+                    draw.line(var.canvas, var.sx + 18, var.sy + 42, var.sx + 47, var.sy + 42, color.rgb(17, 34, 42))
+                case Terrain.Ground
+                    draw.rect(var.canvas, var.sx, var.sy, 64, 64, var.floor_color)
+                    when (var.tx * 13 + var.ty * 7) % 5 == 0
+                        draw.circle(var.canvas, var.sx + 18, var.sy + 18, 2, color.rgb(43, 74, 72))
+                        draw.circle(var.canvas, var.sx + 46, var.sy + 49, 2, color.rgb(43, 74, 72))
+                    end
+                case Terrain.Meadow
+                    draw.rect(var.canvas, var.sx, var.sy, 64, 64, var.meadow_color)
+                    draw.circle(var.canvas, var.sx + 18, var.sy + 20, 4, color.rgb(31, 82, 64))
+                    draw.circle(var.canvas, var.sx + 45, var.sy + 46, 3, color.rgb(42, 100, 72))
+                case Terrain.Water
+                    draw.rect(var.canvas, var.sx, var.sy, 64, 64, var.water_color)
+                    draw.line(var.canvas, var.sx + 8, var.sy + 24 + math.sin(var.clock * 2 + var.tx) * 4, var.sx + 48, var.sy + 24 + math.sin(var.clock * 2 + var.tx) * 4, color.rgb(34, 117, 145))
+                    draw.line(var.canvas, var.sx + 14, var.sy + 45 + math.cos(var.clock * 1.5 + var.ty) * 3, var.sx + 54, var.sy + 45 + math.cos(var.clock * 1.5 + var.ty) * 3, color.rgb(23, 89, 118))
+                case Terrain.Crystal
+                    draw.rect(var.canvas, var.sx, var.sy, 64, 64, var.crystal_color)
+                    draw.circle(var.canvas, var.sx + 32, var.sy + 32, 10, color.rgba(68, 213, 255, 100))
+                    draw.circle(var.canvas, var.sx + 32, var.sy + 32, 4, var.cyan)
+                default
+                    draw.rect(var.canvas, var.sx, var.sy, 64, 64, var.floor_color)
+            end
+            draw.rect(var.canvas, var.sx, var.sy + 63, 64, 1, color.rgba(80, 110, 115, 22))
+        end
+    end
+end
+
+fn.draw_beacons ()
+    var.i = 0
+    while var.i < list.length(var.pylon_x)
+        var.px = list.get.number(var.pylon_x, var.i) - var.camera_x
+        var.py = list.get.number(var.pylon_y, var.i) - var.camera_y
+        when list.get.bool(var.pylon_active, var.i)
+            var.beacon_color = var.mint
+        else
+            var.beacon_color = var.gold
+        end
+        draw.circle(var.canvas, var.px, var.py, 34 + math.sin(var.clock * 3 + var.i) * 3, color.rgba(60, 225, 190, 48))
+        draw.circle(var.canvas, var.px, var.py, 23, color.rgb(17, 31, 37))
+        draw.circle(var.canvas, var.px, var.py, 13, var.beacon_color)
+        draw.circle(var.canvas, var.px, var.py, 5, var.white)
+        draw.line(var.canvas, var.px - 27, var.py, var.px + 27, var.py, var.beacon_color)
+        draw.line(var.canvas, var.px, var.py - 27, var.px, var.py + 27, var.beacon_color)
+        var.i += 1
+    end
+end
+
+fn.draw_shards ()
+    var.i = 0
+    while var.i < list.length(var.shard_x)
+        var.px = list.get.number(var.shard_x, var.i) - var.camera_x
+        var.py = list.get.number(var.shard_y, var.i) - var.camera_y
+        var.bob = math.sin(var.clock * 3 + var.i) * 5
+        draw.circle(var.canvas, var.px, var.py + var.bob, 13, color.rgba(64, 220, 255, 58))
+        draw.circle(var.canvas, var.px, var.py + var.bob, 6, var.cyan)
+        draw.line(var.canvas, var.px - 8, var.py + var.bob, var.px + 8, var.py + var.bob, var.white)
+        var.i += 1
+    end
+end
+
+fn.draw_guardians ()
+    var.i = 0
+    while var.i < list.length(var.guardian_x)
+        var.px = list.get.number(var.guardian_x, var.i) - var.camera_x
+        var.py = list.get.number(var.guardian_y, var.i) - var.camera_y
+        var.gstate = list.get.number(var.guardian_state, var.i)
+        when var.gstate == GuardianState.Stunned
+            var.guardian_color = var.cyan
+        else when var.gstate == GuardianState.Chase
+            var.guardian_color = var.orange
+        else
+            var.guardian_color = var.violet
+        end
+        draw.circle(var.canvas, var.px, var.py, 25, color.rgba(115, 82, 180, 54))
+        draw.circle(var.canvas, var.px, var.py, 17, color.rgb(35, 31, 55))
+        draw.circle(var.canvas, var.px, var.py, 11, var.guardian_color)
+        draw.circle(var.canvas, var.px - 4, var.py - 2, 2, var.white)
+        draw.circle(var.canvas, var.px + 4, var.py - 2, 2, var.white)
+        var.i += 1
+    end
+end
+
+fn.draw_warden ()
+    when var.warden_active and var.warden_hp > 0
+        var.px = var.warden_x - var.camera_x
+        var.py = var.warden_y - var.camera_y
+        when var.warden_stun > 0
+            var.warden_color = var.cyan
+        else
+            var.warden_color = var.red
+        end
+        draw.circle(var.canvas, var.px, var.py, 78 + math.sin(var.clock * 2) * 7, color.rgba(180, 55, 100, 42))
+        draw.circle(var.canvas, var.px, var.py, 52, color.rgb(42, 22, 53))
+        draw.circle(var.canvas, var.px, var.py, 36, var.warden_color)
+        draw.circle(var.canvas, var.px, var.py, 17, color.rgb(255, 231, 190))
+        draw.circle(var.canvas, var.px - 14, var.py - 7, 5, var.ink)
+        draw.circle(var.canvas, var.px + 14, var.py - 7, 5, var.ink)
+        draw.round_rect(var.canvas, var.px - 54, var.py - 82, 108, 9, 4, color.rgb(36, 22, 36))
+        draw.round_rect(var.canvas, var.px - 54, var.py - 82, 108 * var.warden_hp / (6 + var.difficulty * 2), 9, 4, var.red)
+    end
+end
+
+fn.draw_player ()
+    var.px = var.player_x - var.camera_x - 20
+    var.py = var.player_y - var.camera_y - 20
+    when var.invulnerability <= 0 or math.floor(var.clock * 14) % 2 == 0
+        when var.dash_timer > 0 or var.pulse_timer > 0
+            draw.image(var.canvas, var.player_outline, var.px, var.py)
+        end
+        draw.circle(var.canvas, var.player_x - var.camera_x, var.player_y - var.camera_y, 24, color.rgba(50, 210, 190, 35))
+        draw.image(var.canvas, var.player_sprite, var.px, var.py)
+    end
+    draw.line(var.canvas, var.player_x - var.camera_x, var.player_y - var.camera_y, var.player_x - var.camera_x + var.facing_x * 25, var.player_y - var.camera_y + var.facing_y * 25, var.white)
+end
+
+fn.draw_particles ()
+    var.i = 0
+    while var.i < list.length(var.particle_x)
+        var.px = list.get.number(var.particle_x, var.i) - var.camera_x
+        var.py = list.get.number(var.particle_y, var.i) - var.camera_y
+        var.life = list.get.number(var.particle_life, var.i)
+        var.kind = list.get.number(var.particle_kind, var.i)
+        var.particle_color = var.gold
+        when var.kind == 1
+            var.particle_color = var.cyan
+        else when var.kind == 2
+            var.particle_color = var.red
+        else when var.kind == 3
+            var.particle_color = var.mint
+        end
+        draw.circle(var.canvas, var.px, var.py, math.max(1, var.life * 5), var.particle_color)
+        var.i += 1
+    end
+end
+
+fn.draw_minimap ()
+    when map.get.bool(var.setting_flags, "show_minimap")
+        draw.round_rect(var.canvas, 1750, 106, 150, 118, 10, var.panel)
+        draw.rect(var.canvas, 1760, 116, 128, 96, color.rgb(4, 12, 19))
+        when var.pulse_timer > 0
+            draw.image(var.canvas, var.minimap_echo, 1760, 116)
+        else
+            draw.image(var.canvas, var.minimap, 1760, 116)
+        end
+        var.i = 0
+        while var.i < list.length(var.pylon_x)
+            var.px = 1760 + math.floor(list.get.number(var.pylon_x, var.i) / (64 * 0.5))
+            var.py = 116 + math.floor(list.get.number(var.pylon_y, var.i) / (64 * 0.5))
+            when list.get.bool(var.pylon_active, var.i)
+                draw.circle(var.canvas, var.px, var.py, 3, var.mint)
+            else
+                draw.circle(var.canvas, var.px, var.py, 3, var.gold)
+            end
+            var.i += 1
+        end
+        draw.circle(var.canvas, 1760 + math.floor(var.player_x / 32), 116 + math.floor(var.player_y / 32), 3, var.white)
+    end
+end
+
+fn.draw_hud ()
+    draw.rect(var.canvas, 0, 0, 1920, 76, color.rgba(5, 13, 21, 224))
+    draw.line(var.canvas, 0, 76, 1920, 76, var.panel_edge)
+    draw.text(var.canvas, "EVERWORLD  /  AFTERLIGHT", 26, 18, var.white, 30)
+    draw.text(var.canvas, "PILOT  " + map.get.text(var.profile_labels, "pilot"), 28, 49, var.muted, 15)
+
+    draw.text(var.canvas, "HULL", 520, 17, var.muted, 15)
+    for var.i in range (0, var.max_hp)
+        when var.i < var.hp
+            draw.round_rect(var.canvas, 585 + var.i * 35, 18, 27, 14, 5, var.mint)
+        else
+            draw.round_rect(var.canvas, 585 + var.i * 35, 18, 27, 14, 5, color.rgb(52, 65, 72))
+        end
+    end
+
+    draw.text(var.canvas, "ENERGY  " + text.from(var.shards), 810, 18, var.cyan, 20)
+    draw.text(var.canvas, "BEACONS  " + text.from(var.pylons_done) + " / 4", 1010, 18, var.gold, 20)
+    draw.text(var.canvas, "SCORE  " + text.from(math.floor(var.score)), 1260, 18, var.white, 20)
+    draw.text(var.canvas, "WAVE  " + text.from(var.wave), 1480, 18, var.violet, 18)
+
+    draw.round_rect(var.canvas, 24, 91, 450, 56, 9, var.panel)
+    when var.pylons_done < 4
+        draw.text(var.canvas, "RESTORE THE FOUR ANCIENT BEACONS", 42, 108, var.gold, 19)
+        draw.text(var.canvas, "Each beacon needs 3 energy fragments.", 42, 130, var.muted, 13)
+    else when var.warden_hp > 0
+        draw.text(var.canvas, "DISRUPT THE WARDEN", 42, 108, var.red, 19)
+        draw.text(var.canvas, "Pulse it while it is within range.", 42, 130, var.muted, 13)
+    else
+        draw.text(var.canvas, "RETURN TO THE CENTRAL PORTAL", 42, 108, var.mint, 19)
+        draw.text(var.canvas, "Press E at the hub to finish the journey.", 42, 130, var.muted, 13)
+    end
+
+    draw_minimap()
+
+    draw.round_rect(var.canvas, 24, 974, 600, 78, 10, var.panel)
+    draw.text(var.canvas, "WASD / ARROWS  MOVE     SHIFT  DASH     SPACE  PULSE", 42, 991, var.white, 15)
+    draw.text(var.canvas, "E  INTERACT     1-3  HUB UPGRADES     P / ESC  PAUSE", 42, 1018, var.muted, 14)
+
+    when var.prompt != ""
+        draw.round_rect(var.canvas, 650, 974, 1220, 58, 10, color.rgba(7, 20, 30, 238))
+        draw.text(var.canvas, var.prompt, 680, 994, var.gold, 18)
+    end
+
+    when var.dash_cooldown > 0
+        draw.round_rect(var.canvas, 1590, 250, 240, 12, 5, color.rgb(35, 45, 53))
+        draw.round_rect(var.canvas, 1590, 250, 240 * (1 - var.dash_cooldown / 1.15), 12, 5, var.cyan)
+        draw.text(var.canvas, "DASH", 1590, 268, var.muted, 13)
+    end
+    when var.pulse_cooldown > 0
+        draw.round_rect(var.canvas, 1590, 295, 240, 12, 5, color.rgb(35, 45, 53))
+        draw.round_rect(var.canvas, 1590, 295, 240 * (1 - var.pulse_cooldown / 1.65), 12, 5, var.violet)
+        draw.text(var.canvas, "PULSE", 1590, 313, var.muted, 13)
+    end
+end
+
+fn.draw_game ()
+    draw_world()
+    draw_beacons()
+    draw_shards()
+    draw_guardians()
+    draw_warden()
+    draw_particles()
+    when var.pulse_timer > 0
+        draw.circle(var.canvas, var.player_x - var.camera_x, var.player_y - var.camera_y, var.pulse_radius * (1 - var.pulse_timer / 0.42), color.rgba(75, 225, 255, 80))
+        draw.circle(var.canvas, var.player_x - var.camera_x, var.player_y - var.camera_y, var.pulse_radius * (1 - var.pulse_timer / 0.42) + 5, color.rgba(125, 245, 255, 28))
+    end
+    draw_player()
+    draw_hud()
+    when var.damage_flash > 0
+        draw.rect(var.canvas, 0, 0, 1920, 1080, color.rgba(255, 45, 70, 32))
+    end
+end
+
+// ---------- menus ----------
+fn.draw_button (var.x, var.y, var.w, var.h, var.caption, var.enabled)
+    var.mx = input.mouse.x()
+    var.my = input.mouse.y()
+    var.hover = var.mx >= var.x and var.mx <= var.x + var.w and var.my >= var.y and var.my <= var.y + var.h
+    var.button_color = color.rgb(19, 40, 48)
+    var.text_color = var.white
+    when var.hover
+        var.button_color = color.rgb(34, 78, 78)
+        var.text_color = var.mint
+    end
+    when not var.enabled
+        var.button_color = color.rgb(25, 29, 35)
+        var.text_color = var.muted
+    end
+    draw.round_rect(var.canvas, var.x, var.y, var.w, var.h, 10, var.button_color)
+    draw.round_rect(var.canvas, var.x, var.y, var.w, 3, 2, var.panel_edge)
+    draw.text(var.canvas, var.caption, var.x + 22, var.y + var.h / 2 - 11, var.text_color, 21)
+    when var.enabled and var.hover and input.mouse.clicked()
+        return true
+    end
+    return false
+end
+
+fn.draw_title ()
+    canvas.clear(var.canvas, var.ink)
+    for var.i in range (0, 26)
+        var.sx = (var.i * 317 + 91) % 1920
+        var.sy = (var.i * 193 + 71) % 1080
+        draw.circle(var.canvas, var.sx, var.sy, 1 + var.i % 3, color.rgba(120, 210, 200, 80))
+    end
+    draw.circle(var.canvas, 960, 390, 300 + math.sin(var.clock) * 8, color.rgba(35, 150, 155, 18))
+    draw.circle(var.canvas, 960, 390, 220, color.rgba(60, 180, 190, 20))
+    draw.image(var.canvas, var.title_edges, 912, 235)
+    draw.text(var.canvas, "EVERWORLD", 650, 390, var.white, 76)
+    draw.text(var.canvas, "AFTERLIGHT", 770, 480, var.mint, 39)
+    draw.text(var.canvas, "THE WORLD IS QUIET. THE SIGNAL IS NOT.", 720, 535, var.muted, 18)
+
+    when draw_button(790, 625, 340, 66, "BEGIN EXPEDITION", true) or input.pressed("enter")
+        start_game()
+    end
+    when draw_button(790, 710, 340, 58, "HOW TO PLAY", true) or input.pressed("h")
+        var.state = Screen.Help
+    end
+    when draw_button(790, 786, 340, 58, "QUIT", true)
+        game.quit()
+    end
+
+    var.difficulty_name = map.get.text(var.settings, "difficulty")
+    draw.text(var.canvas, "DIFFICULTY: " + var.difficulty_name + "   (PRESS D TO CHANGE)", 790, 890, var.gold, 18)
+    draw.text(var.canvas, "BEST SCORE  " + text.from(var.best_score) + "     WINS  " + text.from(var.wins), 790, 930, var.muted, 17)
+    draw.text(var.canvas, "1920 x 1080  //  SINGLE PLAYER  //  NO EXTERNAL ASSETS", 790, 1000, var.muted, 14)
+
+    when input.pressed("d")
+        var.difficulty = (var.difficulty + 1) % 3
+        match var.difficulty
+            case 0
+                map.set.text(var.settings, "difficulty", "CALM")
+            case 1
+                map.set.text(var.settings, "difficulty", "STANDARD")
+            default
+                map.set.text(var.settings, "difficulty", "RIFT")
+        end
+        sound.tone(620 + var.difficulty * 150, 0.07)
+    end
+    when input.pressed("escape")
+        game.quit()
+    end
+end
+
+fn.draw_help ()
+    canvas.clear(var.canvas, var.ink)
+    draw.text(var.canvas, "FIELD GUIDE", 120, 105, var.mint, 54)
+    draw.text(var.canvas, "You are KITE, the last signal runner in a world that has forgotten the sun.", 124, 190, var.white, 22)
+    draw.text(var.canvas, "Explore the shifting wilds, gather energy, and restore four ancient beacons.", 124, 230, var.muted, 20)
+    draw.text(var.canvas, "MOVEMENT", 124, 330, var.gold, 24)
+    draw.text(var.canvas, "WASD or arrow keys. SHIFT performs a short burst dash.", 124, 370, var.white, 19)
+    draw.text(var.canvas, "ABILITIES", 124, 450, var.gold, 24)
+    draw.text(var.canvas, "SPACE sends a pulse that temporarily disrupts nearby guardians.", 124, 490, var.white, 19)
+    draw.text(var.canvas, "INTERACTION", 124, 570, var.gold, 24)
+    draw.text(var.canvas, "Collect fragments. Press E beside a beacon to spend 3 and restore it.", 124, 610, var.white, 19)
+    draw.text(var.canvas, "At the central hub, press 1, 2 or 3 to buy permanent run upgrades.", 124, 650, var.white, 19)
+    draw.text(var.canvas, "Restore all four beacons, disrupt the Warden, then return to the portal.", 124, 690, var.white, 19)
+    draw.text(var.canvas, "TIP  //  Water slows you. A dash can get you out of a bad position.", 124, 780, var.cyan, 19)
+    when draw_button(124, 890, 250, 66, "BACK", true) or input.pressed("escape") or input.pressed("backspace")
+        var.state = Screen.Title
+    end
+end
+
+fn.draw_pause ()
+    draw.rect(var.canvas, 0, 0, 1920, 1080, color.rgba(3, 8, 14, 186))
+    draw.round_rect(var.canvas, 690, 280, 540, 500, 18, var.panel)
+    draw.text(var.canvas, "EXPEDITION PAUSED", 755, 345, var.white, 39)
+    draw.text(var.canvas, "Your world is waiting.", 755, 400, var.muted, 20)
+    when draw_button(790, 480, 340, 62, "RESUME", true) or input.pressed("p") or input.pressed("escape")
+        var.state = Screen.Playing
+    end
+    when draw_button(790, 565, 340, 62, "RESTART WORLD", true) or input.pressed("r")
+        start_game()
+    end
+    when draw_button(790, 650, 340, 62, "RETURN TO TITLE", true) or input.pressed("q")
+        save_profile()
+        var.state = Screen.Title
+    end
+end
+
+fn.draw_end_screen ()
+    canvas.clear(var.canvas, var.ink)
+    draw.circle(var.canvas, 960, 390, 290, color.rgba(50, 180, 170, 20))
+    when var.state == Screen.Victory
+        draw.text(var.canvas, "THE SIGNAL RETURNS", 540, 250, var.mint, 58)
+        draw.text(var.canvas, "The Afterlight is alive again.", 710, 340, var.white, 24)
+    else
+        draw.text(var.canvas, "THE RIFT GOES QUIET", 590, 250, var.red, 58)
+        draw.text(var.canvas, "The expedition has ended. The world remains.", 590, 340, var.white, 22)
+    end
+    draw.text(var.canvas, "FINAL SCORE  " + text.from(math.floor(var.score)), 750, 470, var.gold, 26)
+    draw.text(var.canvas, "BEACONS  " + text.from(var.pylons_done) + " / 4     ENERGY FOUND  " + text.from(var.total_shards), 680, 520, var.white, 20)
+    draw.text(var.canvas, "BEST SCORE  " + text.from(var.best_score) + "     TOTAL WINS  " + text.from(var.wins), 690, 570, var.muted, 18)
+    when draw_button(790, 680, 340, 64, "PLAY AGAIN", true) or input.pressed("enter")
+        start_game()
+    end
+    when draw_button(790, 765, 340, 60, "MAIN MENU", true) or input.pressed("escape")
+        var.state = Screen.Title
+    end
+end
+
+// ---------- boot ----------
+load_profile()
+build_visuals()
+
+game
+    input.update()
+    var.dt = math.min(game.delta(), 0.04)
+    var.clock += var.dt
+
+    match var.state
+        case Screen.Title
+            // Menu input is handled while drawing the title.
+            var.clock += 0
+        case Screen.Help
+            when input.pressed("escape") or input.pressed("backspace")
+                var.state = Screen.Title
+            end
+        case Screen.Playing
+            when input.pressed("p") or input.pressed("escape")
+                var.state = Screen.Paused
+            else
+                update_game()
+            end
+        case Screen.Paused
+            // Pause menu actions are handled in draw_pause.
+            var.clock += 0
+        case Screen.Defeat
+            var.clock += 0
+        case Screen.Victory
+            var.clock += 0
+        default
+            var.state = Screen.Title
+    end
+
+    match var.state
+        case Screen.Title
+            draw_title()
+        case Screen.Help
+            draw_help()
+        case Screen.Playing
+            draw_game()
+        case Screen.Paused
+            draw_game()
+            draw_pause()
+        case Screen.Defeat
+            draw_end_screen()
+        case Screen.Victory
+            draw_end_screen()
+        default
+            draw_title()
+    end
+
+    canvas.present(var.canvas)
+end

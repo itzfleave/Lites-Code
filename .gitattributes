@@ -1,0 +1,3 @@
+# GitHub has no Lites highlighter yet; Rust is close (// comments, fn, match, while, for).
+*.li linguist-language=Rust
+*.li text

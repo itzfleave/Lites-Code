@@ -5,6 +5,7 @@
  X("", rt_num_text, "n", 's') X("", rt_bool_text, "b", 's') X("", rt_pixel_text, "p", 's') X("", rt_image_text, "i", 's') X("", rt_list_text, "l", 's') X("", rt_map_text, "m", 's') \
  X("", rt_concat, "ss", 's') X("", rt_text_eq, "ss", 'b') X("", rt_print, "s", 'v') \
  X("", rt_game_running, "", 'b') X("", rt_field, "pn", 'n') X("", rt_set_field, "pnn", 'p') \
+ X("", rt_dbg_start, "s", 'v') X("", rt_dbg_line, "nn", 'v') \
  X("color.rgb", rt_rgb, "nnn", 'p') X("color.rgba", rt_rgba, "nnnn", 'p') \
  X("image.load", rt_image_load, "s", 'i') X("image.save", rt_image_save, "is", 'v') \
  X("image.create", rt_image_create, "nn", 'i') X("canvas.create", rt_image_create, "nn", 'i') \

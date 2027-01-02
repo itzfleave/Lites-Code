@@ -8,6 +8,10 @@ Lites is a compiled programming language designed for Python-level readability w
 
 Programs use the `.li` file extension.
 
+## Lites Studio (IDE)
+
+Double-click `lites.exe` or run `lites studio`. See [docs/STUDIO.md](docs/STUDIO.md).
+
 ## Install on Windows
 
 1. Extract the Lites folder.

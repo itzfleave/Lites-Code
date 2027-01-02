@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lites Studio</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/vs/editor/editor.main.css" data-name="vs/editor/editor.main">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="dark">
+<header>
+  <div class="brand"><span class="logo">L</span> Lites Studio</div>
+  <div class="tools">
+    <button data-cmd="newFile" title="New file (Ctrl+Alt+N)">New</button>
+    <button data-cmd="openFolder" title="Open folder (Ctrl+O)">Open</button>
+    <button data-cmd="save" title="Save (Ctrl+S)">Save</button>
+    <span class="sep"></span>
+    <button data-cmd="run" class="go" title="Run (Ctrl+F5)">▶ Run</button>
+    <button data-cmd="debug" title="Debug (F5)">🐞 Debug</button>
+    <button data-cmd="stop" class="stop" title="Stop (Shift+F5)" disabled>■ Stop</button>
+    <span class="debugbar" hidden>
+      <button data-cmd="cont" title="Continue (F5)">⏵ Continue</button>
+      <button data-cmd="over" title="Step over (F10)">↷ Over</button>
+      <button data-cmd="into" title="Step into (F11)">↓ Into</button>
+      <button data-cmd="out" title="Step out (Shift+F11)">↑ Out</button>
+    </span>
+    <span class="sep"></span>
+    <button data-cmd="build" title="Build app (Ctrl+Shift+B)">Build app</button>
+    <button data-cmd="format" title="Format (Shift+Alt+F)">Format</button>
+  </div>
+  <div class="right">
+    <button data-cmd="palette" title="All commands (Ctrl+Shift+P)">Commands</button>
+    <button data-cmd="settings" title="Settings">⚙</button>
+  </div>
+</header>
+<main>
+  <aside id="side">
+    <nav>
+      <button data-view="files" class="on">Files</button>
+      <button data-view="outline">Outline</button>
+      <button data-view="search">Search</button>
+      <button data-view="libs">Libraries</button>
+      <button data-view="help">Help</button>
+    </nav>
+    <section id="view-files"><div class="head"><b id="folderName"></b><span><button data-cmd="newFile" title="New file">＋</button><button data-cmd="newProject" title="New project">▣</button><button data-cmd="refresh" title="Refresh">⟳</button></span></div><div id="tree"></div></section>
+    <section id="view-outline" hidden><div id="outline"></div></section>
+    <section id="view-search" hidden><input id="searchBox" placeholder="Search in folder, then Enter" spellcheck="false"><div id="results"></div></section>
+    <section id="view-libs" hidden><input id="libName" placeholder="name, folder or owner/repo" spellcheck="false"><button id="libInstall">Install library</button><pre id="libLog"></pre><div id="libList"></div></section>
+    <section id="view-help" hidden><input id="helpBox" placeholder="Filter functions" spellcheck="false"><div id="help"></div></section>
+  </aside>
+  <div class="split v" id="splitSide"></div>
+  <div id="center">
+    <div id="tabs"></div>
+    <div id="editor"></div>
+    <div id="welcome" hidden><h2>Lites Studio</h2><p>Open a file on the left, or:</p><button data-cmd="newFile">New file</button><button data-cmd="newProject">New project</button><button data-cmd="openFolder">Open folder</button></div>
+    <div class="split h" id="splitPanel"></div>
+    <div id="panel">
+      <nav>
+        <button data-panel="output" class="on">Output</button>
+        <button data-panel="problems">Problems <span id="problemCount"></span></button>
+        <button data-panel="debugger">Debugger</button>
+        <button data-cmd="clear" class="end">Clear</button>
+      </nav>
+      <div id="panel-output"><pre id="output"></pre><input id="stdin" placeholder="Type input for your program and press Enter" spellcheck="false" disabled></div>
+      <div id="panel-problems" hidden></div>
+      <div id="panel-debugger" hidden><div id="vars"><p class="dim">Click left of a line number to set a breakpoint, then press Debug.</p></div><div id="stack"></div></div>
+    </div>
+  </div>
+</main>
+<footer><span id="status">Ready</span><span class="grow"></span><span id="position"></span><span>Lites</span></footer>
+<dialog id="modal"><form method="dialog"><h3 id="modalTitle"></h3><div id="modalBody"></div><menu><button value="cancel">Cancel</button><button value="ok" class="go">OK</button></menu></form></dialog>
+<script src="/vs/loader.js"></script>
+<script src="/lang.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
